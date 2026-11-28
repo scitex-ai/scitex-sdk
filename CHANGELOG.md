@@ -26,6 +26,9 @@ All notable changes to `scitex-sdk`.
   `verb_exceptions:` entry with an inline `# why` in the package's
   `.scitex/dev/cli-audit-dict.yaml` (the key the scitex-dev CLI audit reads).
   Reported by the contract test, the `PS-SDK-API` audit and `api list`.
+- `api_urlpatterns` registers literal paths before templated ones, so a
+  collection action declared after the resource's `get` (`projects/validate`
+  vs `projects/{project_id}`) is reachable instead of answering 405.
 - API-V001: a `create` whose result has an `id` answers 201 with
   `Location: /api/v1/<package>/<resource>/<id>`.
 - Compatibility: descriptors written by this version carry two new keys
@@ -75,8 +78,6 @@ Public light compute tier (API contract v1 §12, workstream W4).
 - Host hooks given as a dotted path or a class are built once per setting
   value, not per request, so a dotted `InMemoryIdempotencyStore` keeps its
   keys (replays used to be silently lost).
-- Literal paths mount before parameterised ones (`tests/recommend` before
-  `tests/{test_id}`), so declaration order no longer decides which wins.
 - The served contract suite runs with no public tier and no admission hook,
   so a leaf whose test settings enable a tier still gets the 401 probes.
 - Anonymous callers are keyed by client IP, so idempotency keys of different
