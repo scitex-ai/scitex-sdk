@@ -71,3 +71,18 @@ def test_an_anonymous_call_of_a_key_only_tool_says_a_key_is_required(
     _status, _headers, body = _post(url, message, token=None)
     # Assert
     assert b"api.key_required" in body
+
+
+def test_an_anonymous_call_of_a_member_tool_says_how_to_get_a_key(
+    mcp_host,  # noqa: F811
+):
+    # Arrange
+    from tests.test_api_mcp_http import _post, _rpc
+
+    url = f"{mcp_host}/api/v1/mcp-tier"
+    message = _rpc("tools/call", {"name": "calc_notes_create", "arguments": {"values": [1]}})
+    # Act
+    with override_settings(SCITEX_API_KEYS_URL="https://hub.example/keys/"):
+        _status, _headers, body = _post(url, message, token=None)
+    # Assert
+    assert b"Create a key at https://hub.example/keys/" in body

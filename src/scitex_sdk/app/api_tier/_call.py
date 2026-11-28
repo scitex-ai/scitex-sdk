@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from ._capacity import SlotPools
 from ._decision import TierDecision, anonymous_allowed, client_key, decide
 from ._measure import Measurement, measured
-from ._profiles import hook
+from ._profiles import hook, setting
 
 PRIORITY_HEADER = "SciTeX-Priority-Class"
 
@@ -38,6 +38,25 @@ class _Anonymous:
 
 
 ANONYMOUS_USER = _Anonymous()
+
+
+def key_hint() -> str:
+    """What a credential-less caller does next, in one sentence.
+
+    The key page is the host's ``SCITEX_API_KEYS_URL`` when it sets one.
+    """
+    url = setting("SCITEX_API_KEYS_URL")
+    where = f"at {url}" if url else "on the host's API keys page"
+    return (
+        f"Create a key {where} and send it as 'Authorization: Bearer <key>' "
+        "(MCP clients: an HTTP header on the connection)."
+    )
+
+
+def key_link() -> dict:
+    """``{"link": <key page>}`` for a problem body, or ``{}``."""
+    url = setting("SCITEX_API_KEYS_URL")
+    return {"link": url} if url else {}
 
 
 def anonymous_caller(op, request):
@@ -70,8 +89,9 @@ def anonymous_caller(op, request):
             401,
             "api.key_required",
             "this operation is free to call with any SciTeX API key, but not "
-            "anonymously; create a key and send it as Authorization: Bearer",
+            "anonymously. " + key_hint(),
             headers={"WWW-Authenticate": 'Bearer realm="scitex"'},
+            extra=key_link(),
         )
     return None
 
@@ -160,5 +180,7 @@ __all__ = [
     "TieredCall",
     "anonymous_caller",
     "check_request_size",
+    "key_hint",
+    "key_link",
     "run_tiered",
 ]
