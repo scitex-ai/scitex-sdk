@@ -424,7 +424,12 @@ def api_urlpatterns(refs=None, *, catch_all: bool = True) -> list:
         by_path: dict = {}
         for route in plugin.routes:
             by_path.setdefault(route.path, []).append(route)
-        for route_path, routes in by_path.items():
+        # A literal path is registered before any templated one, so a
+        # collection action (``boxes/validate``) is not swallowed by the item
+        # route (``boxes/{box_id}``) declared before it. Stable: otherwise the
+        # declaration order holds.
+        ordered = sorted(by_path.items(), key=lambda item: item[0].count("{"))
+        for route_path, routes in ordered:
             views = {r.methods[0]: operation_view(plugin, r) for r in routes}
             names = "+".join(operation_of(plugin, r).mcp_name for r in routes)
             patterns.append(
