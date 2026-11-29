@@ -52,7 +52,7 @@ from collections import OrderedDict
 import scitex_logging as slogging
 
 from .api_exec import ApiCaller, ApiProblem, ApiResult, execute, params_digest
-from .api_ops import API_PREFIX, operation_of
+from .api_ops import API_PREFIX, operation_of, redact_secrets
 from .api_plugin import ApiPluginContractError
 from .api_tier import (
     PRIORITY_HEADER,
@@ -302,7 +302,9 @@ def operation_view(plugin, route):
                 tiered=tiered,
             )
             if store is not None and result.status < 500:
-                store.put(idem_key, digest, result.status, result.body)
+                # The replay copy never keeps a one-time secret (API-I001).
+                stored = redact_secrets(op, result.body)
+                store.put(idem_key, digest, result.status, stored)
             response = _response(result)
         except ApiProblem as problem:
             response = _problem(problem, request_id)

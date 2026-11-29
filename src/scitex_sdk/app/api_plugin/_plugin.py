@@ -380,6 +380,8 @@ class ApiPlugin:
         operation["x-scitex-exposure"] = route.auth.exposure
         if route.read_only:
             operation["x-scitex-read-only"] = True
+        if route.secret_fields:
+            operation["x-scitex-secret-fields"] = list(route.secret_fields)
         if route.idempotency.required:
             operation["x-scitex-idempotency-key-header"] = route.idempotency.key_header
         if route.pagination.style != "none":

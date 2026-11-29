@@ -4,6 +4,22 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-11-29
+
+- `ApiOperation(secret_fields=(...))` / `ApiRoute.secret_fields`: fields of
+  the answer's `data` that carry a one-time secret (a minted API key). The SDK
+  never keeps them in a stored idempotent replay, on REST or hosted MCP: a
+  replay answers `<field>: null` and `<field>_redacted: true` (API-I001).
+  Declared in the descriptor and in OpenAPI as `x-scitex-secret-fields`.
+  `api_ops.redact_secrets(op, body)` is the one implementation; a host no
+  longer needs its own idempotency store subclass to keep secrets out of
+  replays.
+- Compatibility: additive. `routes[].secret_fields` is written to the inert
+  descriptor only when non-empty, so a plugin that declares no secrets writes
+  a descriptor byte-identical to 0.5.0's, which every 0.5.x SDK reads. Only a
+  plugin that declares secret fields (the Hub's token routes) needs a reader
+  on 0.5.2 or later.
+
 ## [0.5.1] - 2026-11-29
 
 - An anonymous caller refused by the public tier gets a message it can act on:

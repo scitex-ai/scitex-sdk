@@ -1,0 +1,176 @@
+{
+ "api_version": "1",
+ "contract": "1",
+ "id": "calc",
+ "oauth": {
+  "authorization_url": "https://scitex.ai/oauth/authorize/",
+  "scopes": {
+   "calc:notes:write": "Write notes of calc",
+   "calc:renders:write": "Write renders of calc",
+   "calc:sums:read": "Read sums of calc"
+  },
+  "token_url": "https://scitex.ai/oauth/token/"
+ },
+ "routes": [
+  {
+   "audit": {
+    "level": "metadata"
+   },
+   "auth": {
+    "exposure": "public_eligible",
+    "project_scope": "user",
+    "public": false,
+    "scopes": [
+     "calc:sums:read"
+    ],
+    "session": false
+   },
+   "deprecation": null,
+   "errors": [],
+   "handler": "tests._api_ops_tier:run_sum",
+   "idempotency": {
+    "key_header": "Idempotency-Key",
+    "required": false
+   },
+   "methods": [
+    "POST"
+   ],
+   "operation_id": "calc.sums.run",
+   "pagination": {
+    "default_limit": null,
+    "max_limit": null,
+    "style": "none"
+   },
+   "path": "sums/run",
+   "path_params": [],
+   "rate": {
+    "compute_cost": "light",
+    "quota_note": "",
+    "rate_class": "standard"
+   },
+   "read_only": true,
+   "request": {
+    "fields": [
+     {
+      "description": "Numbers to add",
+      "enum": [],
+      "name": "values",
+      "required": true,
+      "type": "array"
+     }
+    ],
+    "name": "CalcSumsRunRequest"
+   },
+   "response": null,
+   "summary": "Add numbers",
+   "transport": "json"
+  },
+  {
+   "audit": {
+    "level": "metadata"
+   },
+   "auth": {
+    "exposure": "public_eligible",
+    "project_scope": "user",
+    "public": false,
+    "scopes": [
+     "calc:renders:write"
+    ],
+    "session": false
+   },
+   "deprecation": null,
+   "errors": [],
+   "handler": "tests._api_ops_tier:create_render",
+   "idempotency": {
+    "key_header": "Idempotency-Key",
+    "required": true
+   },
+   "methods": [
+    "POST"
+   ],
+   "operation_id": "calc.renders.create",
+   "pagination": {
+    "default_limit": null,
+    "max_limit": null,
+    "style": "none"
+   },
+   "path": "renders",
+   "path_params": [],
+   "rate": {
+    "compute_cost": "light",
+    "quota_note": "",
+    "rate_class": "standard"
+   },
+   "read_only": false,
+   "request": {
+    "fields": [
+     {
+      "description": "Numbers to add",
+      "enum": [],
+      "name": "values",
+      "required": true,
+      "type": "array"
+     }
+    ],
+    "name": "CalcRendersCreateRequest"
+   },
+   "response": null,
+   "summary": "Render something",
+   "transport": "json"
+  },
+  {
+   "audit": {
+    "level": "metadata"
+   },
+   "auth": {
+    "exposure": "member",
+    "project_scope": "user",
+    "public": false,
+    "scopes": [
+     "calc:notes:write"
+    ],
+    "session": false
+   },
+   "deprecation": null,
+   "errors": [],
+   "handler": "tests._api_ops_tier:create_note",
+   "idempotency": {
+    "key_header": "Idempotency-Key",
+    "required": true
+   },
+   "methods": [
+    "POST"
+   ],
+   "operation_id": "calc.notes.create",
+   "pagination": {
+    "default_limit": null,
+    "max_limit": null,
+    "style": "none"
+   },
+   "path": "notes",
+   "path_params": [],
+   "rate": {
+    "compute_cost": "light",
+    "quota_note": "",
+    "rate_class": "standard"
+   },
+   "read_only": false,
+   "request": {
+    "fields": [
+     {
+      "description": "Numbers to add",
+      "enum": [],
+      "name": "values",
+      "required": true,
+      "type": "array"
+     }
+    ],
+    "name": "CalcNotesCreateRequest"
+   },
+   "response": null,
+   "summary": "Write a note",
+   "transport": "json"
+  }
+ ],
+ "title": "Calc API"
+}
