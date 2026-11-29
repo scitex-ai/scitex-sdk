@@ -14,6 +14,9 @@ All notable changes to `scitex-sdk`.
   `api_ops.redact_secrets(op, body)` is the one implementation; a host no
   longer needs its own idempotency store subclass to keep secrets out of
   replays.
+- Compatibility: descriptors written by this version carry a new key
+  (`routes[].secret_fields`, also when empty), which an SDK older than 0.6.0
+  refuses as an unknown field. Hosts that read leaf descriptors upgrade first.
 
 ## [0.5.0] - 2026-11-29
 
