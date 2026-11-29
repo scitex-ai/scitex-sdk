@@ -2,6 +2,7 @@
 
 from scitex_sdk.app.api_ops import ApiOperation, build_plugin, operations
 from scitex_sdk.app.api_verbs import (
+    dictionary_for,
     find_dictionary,
     read_verb_exceptions,
     verb_violations,
@@ -132,3 +133,55 @@ def test_the_contract_test_reports_v003():
     rules = {v.rule for v in check_plugin(plugin, verb_exceptions={})}
     # Assert
     assert (rules, len(operations(plugin))) == ({"API-V003"}, 1)
+
+
+def _project(root, declared):
+    (root / ".scitex" / "dev").mkdir(parents=True)
+    (root / ".scitex" / "dev" / "cli-audit-dict.yaml").write_text(
+        "verb_exceptions:\n  - rotate  # why: credential rotation\n", encoding="utf-8"
+    )
+    entries = "".join(f'{name} = "pkg.api:PLUGIN"\n' for name in declared)
+    (root / "pyproject.toml").write_text(
+        "[project]\nname = 'pkg'\n\n[project.entry-points.\"scitex.apis\"]\n" + entries,
+        encoding="utf-8",
+    )
+
+
+def test_dictionary_for_finds_the_declaring_project(tmp_path):
+    # Arrange
+    _project(tmp_path, ["leaf"])
+    # Act
+    found = dictionary_for("leaf", tmp_path)
+    # Assert
+    assert found == tmp_path / ".scitex" / "dev" / "cli-audit-dict.yaml"
+
+
+def test_dictionary_for_ignores_a_plugin_the_project_does_not_declare(tmp_path):
+    # Arrange
+    _project(tmp_path, ["host"])
+    # Act
+    found = dictionary_for("leaf", tmp_path)
+    # Assert
+    assert found is None
+
+
+def test_a_foreign_plugin_is_not_judged_by_the_hosts_dictionary(tmp_path, monkeypatch):
+    # Arrange
+    _project(tmp_path, ["host"])
+    monkeypatch.chdir(tmp_path)
+    plugin = build_plugin("leaf", "Leaf", "1", (_op("recommend"),))
+    # Act
+    rules = {v.rule for v in check_plugin(plugin)}
+    # Assert
+    assert "API-V003" not in rules
+
+
+def test_the_owning_project_applies_its_own_dictionary(tmp_path, monkeypatch):
+    # Arrange
+    _project(tmp_path, ["leaf"])
+    monkeypatch.chdir(tmp_path)
+    plugin = build_plugin("leaf", "Leaf", "1", (_op("rotate"), _op("recommend")))
+    # Act
+    found = [v.operation_id for v in check_plugin(plugin) if v.rule == "API-V003"]
+    # Assert
+    assert found == ["leaf.items.recommend"]

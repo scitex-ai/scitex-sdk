@@ -4,6 +4,16 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-11-29
+
+- API-V003 is judged only by the package that owns the plugin. The contract test
+  applies the cwd project's `verb_exceptions:` only to a plugin that project
+  declares under `scitex.apis` (`api_verbs.dictionary_for`); for any other
+  installed plugin (a host checking its admitted leaves, `api list` over
+  installed packages) V003 is skipped, because the leaf's dictionary is not in
+  its wheel and its own CI enforces it. Explicit `verb_exceptions=` and the
+  `PS-SDK-API` audit (repo dictionary) are unchanged.
+
 ## [0.5.2] - 2026-11-29
 
 - `ApiOperation(secret_fields=(...))` / `ApiRoute.secret_fields`: fields of

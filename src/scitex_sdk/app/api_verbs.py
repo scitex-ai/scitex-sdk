@@ -176,6 +176,31 @@ def find_dictionary(start=None):
     return None
 
 
+def dictionary_for(plugin_id: str, start=None):
+    """The dictionary of the project that DECLARES ``plugin_id``, or None.
+
+    Verb exceptions belong to the package that owns the plugin and are not
+    shipped in its wheel, so a host or another package checking an installed
+    plugin cannot judge API-V003 for it: that is the owning package's CI. The
+    project found from ``start`` (or cwd) counts as the owner only when its
+    ``pyproject.toml`` lists ``plugin_id`` under ``scitex.apis`` entry points.
+    """
+    path = find_dictionary(start)
+    if path is None:
+        return None
+    try:
+        import tomllib
+    except ImportError:  # pragma: no cover - Python < 3.11
+        import tomli as tomllib
+    root = path.parents[len(DICT_RELPATH.parts) - 1]
+    try:
+        project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    declared = project.get("project", {}).get("entry-points", {}).get("scitex.apis", {})
+    return path if isinstance(declared, dict) and plugin_id in declared else None
+
+
 def verb_violations(ops, exceptions: dict) -> list:
     """``(rule, operation_id, message)`` for every off-catalogue action verb.
 
@@ -227,6 +252,7 @@ __all__ = [
     "CANONICAL_ACTION_VERBS",
     "DICT_RELPATH",
     "REFUSED_ACTION_VERBS",
+    "dictionary_for",
     "find_dictionary",
     "read_verb_exceptions",
     "verb_violations",
