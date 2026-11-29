@@ -101,7 +101,7 @@ answers with a problem). **State** is the state on `develop` on 2026-11-28.
 | Id | Rule | Layer | State |
 |---|---|---|---|
 | API-J001 | A long operation returns 202 `{"job": Job}`. Job = `{id, state ∈ queued\|running\|succeeded\|failed\|canceled, percent, message, result, error (a problem), created_at, updated_at, links: {self}}`. The package exposes `<package>/jobs/{job_id}` `get`, plus a `cancel` action if the job is cancellable. MCP returns the same Job, and agents poll `<package>_jobs_get`. | D, C | partial (dataset Job has 4 fields) |
-| API-I001 | Every write requires `Idempotency-Key`. A replay within 24 h returns the stored answer with `Idempotent-Replayed: true`. The same key with different parameters gets 409 `api.idempotency_mismatch`. | R | shipped |
+| API-I001 | Every write requires `Idempotency-Key`. A replay within 24 h returns the stored answer with `Idempotent-Replayed: true`. The same key with different parameters gets 409 `api.idempotency_mismatch`. An operation's declared `secret_fields` (one-time secrets such as a minted key) are never stored: a replay answers them as `null` with `<field>_redacted: true`. | R | shipped (secret fields: 0.6.0) |
 
 ### 1.9 Headers, rate limits, metering — `API-H`
 

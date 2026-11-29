@@ -69,9 +69,19 @@ class ApiRoute:
     #: :meth:`~.api_ops.ApiOperation.route`. Empty for a hand-written route,
     #: which keeps the injective ``<id>.<method>.<path>`` spelling.
     operation_id: str = ""
+    #: Fields of the answer's ``data`` that carry a ONE-TIME secret (a minted
+    #: API key, a recovery code). A stored idempotent replay never keeps them:
+    #: the replay answers ``<field>: null`` and ``<field>_redacted: true``.
+    secret_fields: Sequence[str] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "path", _validate_path(self.path))
+        object.__setattr__(self, "secret_fields", _strip_all(
+            _require_elements(
+                self.secret_fields, str, f"secret_fields of route {self.path!r}"
+            ),
+            f"secret field of route {self.path!r}",
+        ))
         object.__setattr__(self, "summary", _require_text_or_empty(
             self.summary, f"summary of route {self.path!r}"
         ))

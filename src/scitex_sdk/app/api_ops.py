@@ -132,6 +132,9 @@ class ApiOperation:
     #: storage, or calls a paid external API with the caller's data) and
     #: ``privileged`` never. ``public=True`` implies ``public_eligible``.
     exposure: str | None = None
+    #: Fields of the answer's ``data`` that carry a one-time secret; a stored
+    #: idempotent replay redacts them (API-I001, :func:`redact_secrets`).
+    secret_fields: Sequence[str] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         oid = f"{self.package}.{self.resource}.{self.verb}"
@@ -268,6 +271,7 @@ class ApiOperation:
             read_only=self.read_only,
             summary=self.summary,
             operation_id=self.operation_id,
+            secret_fields=tuple(self.secret_fields),
         )
 
     def _schema_name(self, suffix: str) -> str:
@@ -387,6 +391,7 @@ def operation_of(plugin: ApiPlugin, route: ApiRoute) -> ApiOperation:
         compute_cost=route.rate.compute_cost,
         public=bool(route.auth.public),
         exposure=route.auth.exposure,
+        secret_fields=tuple(route.secret_fields),
     )
     expected_scopes = () if op.public else (op.scope,)
     # A descriptor written before routes carried their operationId has none;
@@ -407,6 +412,27 @@ def operation_of(plugin: ApiPlugin, route: ApiRoute) -> ApiOperation:
 def operations(plugin: ApiPlugin) -> tuple:
     """Every operation of ``plugin``, in declaration order."""
     return tuple(operation_of(plugin, route) for route in plugin.routes)
+
+
+def redact_secrets(op: ApiOperation, body):
+    """``body`` without ``op``'s one-time secrets, for a stored replay.
+
+    Each secret field of ``body["data"]`` becomes ``None`` and gains a
+    ``<field>_redacted: true`` marker, so a replay says what was withheld. A
+    client that lost the original answer cannot recover the secret from a
+    replay; it revokes or rotates instead.
+    """
+    if not op.secret_fields or not isinstance(body, dict):
+        return body
+    data = body.get("data")
+    if not isinstance(data, dict):
+        return body
+    redacted = dict(data)
+    for name in op.secret_fields:
+        if name in redacted:
+            redacted[name] = None
+            redacted[f"{name}_redacted"] = True
+    return {**body, "data": redacted}
 
 
 def scope_granted(required: str, granted: Sequence[str]) -> bool:
@@ -438,6 +464,7 @@ __all__ = [
     "build_plugin",
     "operation_of",
     "operations",
+    "redact_secrets",
     "scope_granted",
     "singular",
 ]

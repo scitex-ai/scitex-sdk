@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..api_exec import ApiCaller, ApiProblem, execute, params_digest, problem_from
+from ..api_ops import redact_secrets
 from ..api_tier import (
     TieredCall,
     anonymous_allowed,
@@ -157,7 +158,8 @@ def _run(
         tiered=tiered,
     )
     if idem is not None and result.status < 500:
-        store.put(idem, digest, result.status, result.body)
+        # The replay copy never keeps a one-time secret (API-I001).
+        store.put(idem, digest, result.status, redact_secrets(op, result.body))
     return result.status, result.body, False
 
 
