@@ -31,8 +31,9 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Optional
 
 from . import api_plugin
 from .api_plugin import ApiPlugin, ApiPluginRef, ApiRoute
@@ -171,7 +172,11 @@ def _convert(hint: Any, value: Any, what: str) -> Any:
         return value
     origin = typing.get_origin(hint)
     args = typing.get_args(hint)
-    if origin is typing.Union or (isinstance(origin, type) and origin is types.UnionType) or str(origin) == "typing.Union":
+    if (
+        origin is typing.Union
+        or (isinstance(origin, type) and origin is types.UnionType)
+        or str(origin) == "typing.Union"
+    ):
         options = [a for a in args if a is not type(None)]
         if value is None:
             return None
@@ -192,12 +197,16 @@ def _convert(hint: Any, value: Any, what: str) -> Any:
             key_hint = args[0] if len(args) > 0 else Any
             value_hint = args[1] if len(args) > 1 else Any
             return {
-                _convert(key_hint, k, f"{what}<key>"): _convert(value_hint, v, f"{what}[{k}]")
+                _convert(key_hint, k, f"{what}<key>"): _convert(
+                    value_hint, v, f"{what}[{k}]"
+                )
                 for k, v in value.items()
             }
         if not isinstance(value, list):
             raise AdmissionDenied(f"{what} must be a list")
-        items = [_convert(args[0], v, f"{what}[]") for v in value] if args else list(value)
+        items = (
+            [_convert(args[0], v, f"{what}[]") for v in value] if args else list(value)
+        )
         return tuple(items) if origin is tuple else items
     if isinstance(hint, type) and dataclasses.is_dataclass(hint):
         return _build(hint, value)
@@ -226,7 +235,9 @@ def _build(cls: Any, data: Any) -> Any:
         )
     kwargs: dict[str, Any] = {}
     for name, value in data.items():
-        kwargs[name] = _convert(hints.get(name), value, f"{getattr(cls, '__name__', cls)}.{name}")
+        kwargs[name] = _convert(
+            hints.get(name), value, f"{getattr(cls, '__name__', cls)}.{name}"
+        )
     try:
         return cls(**kwargs)
     except AdmissionDenied:
@@ -256,13 +267,23 @@ def admitted_routes(plugin: ApiPlugin, admission: ApiAdmission) -> list:
 
 
 def dump_inert_descriptor(plugin: ApiPlugin) -> str:
-    """Serialize a validated plugin declaration to inert JSON text."""
+    """Serialize a validated plugin declaration to inert JSON text.
+
+    Optional keys added after 0.5.0 are written only when they say something
+    (``routes[].secret_fields`` only when non-empty), so a plugin that does not
+    use them produces exactly the descriptor 0.5.0 did and older SDKs keep
+    reading it. A missing key parses back to its default.
+    """
     if not isinstance(plugin, ApiPlugin):
         raise AdmissionDenied("can only serialize an ApiPlugin declaration")
-    return json.dumps(dataclasses.asdict(plugin), sort_keys=True, indent=1)
+    data = dataclasses.asdict(plugin)
+    for route in data.get("routes", ()):
+        if not route.get("secret_fields"):
+            route.pop("secret_fields", None)
+    return json.dumps(data, sort_keys=True, indent=1)
 
 
-def read_inert_descriptor(distribution: str) -> Optional[ApiPlugin]:
+def read_inert_descriptor(distribution: str) -> ApiPlugin | None:
     """Read a leaf's inert descriptor from installed metadata, no imports.
 
     Returns the validated :class:`ApiPlugin`, or None when the
@@ -309,8 +330,8 @@ __all__ = [
     "admit",
     "admitted_routes",
     "dump_inert_descriptor",
-    "read_inert_descriptor",
     "parse_inert_descriptor",
+    "read_inert_descriptor",
     "require_admitted",
     "resolve_handler",
 ]

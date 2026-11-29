@@ -1,6 +1,7 @@
 """One-time secrets in an answer are never kept in a stored replay (API-I001)."""
 
 import json
+from pathlib import Path
 
 import pytest
 from django.test import Client, override_settings
@@ -83,3 +84,29 @@ def test_the_secret_fields_are_in_openapi():
     ]
     # Assert
     assert found == [["token"]]
+
+
+FIXTURE = Path(__file__).parent / "fixtures" / "descriptor_0_5_0_calc.json"
+
+
+def test_a_descriptor_without_secrets_is_byte_identical_to_0_5_0():
+    # Arrange
+    from scitex_sdk.app.api_mount import dump_inert_descriptor
+    from tests import _api_ops_tier as calc
+
+    expected = FIXTURE.read_text()
+    # Act
+    written = dump_inert_descriptor(calc.PLUGIN) + "\n"
+    # Assert
+    assert written == expected
+
+
+def test_a_descriptor_with_secrets_round_trips():
+    # Arrange
+    from scitex_sdk.app.api_mount import dump_inert_descriptor, parse_inert_descriptor
+
+    text = dump_inert_descriptor(leaf.PLUGIN)
+    # Act
+    parsed = parse_inert_descriptor(text)
+    # Assert
+    assert tuple(operations(parsed)[0].secret_fields) == ("token",)
