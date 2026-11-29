@@ -54,7 +54,15 @@ import scitex_logging as slogging
 from .api_exec import ApiCaller, ApiProblem, ApiResult, execute, params_digest
 from .api_ops import API_PREFIX, operation_of, redact_secrets
 from .api_plugin import ApiPluginContractError
-from .api_tier import PRIORITY_HEADER, TieredCall, anonymous_caller, decide, run_tiered
+from .api_tier import (
+    PRIORITY_HEADER,
+    TieredCall,
+    anonymous_caller,
+    decide,
+    key_hint,
+    key_link,
+    run_tiered,
+)
 
 PROBLEM_JSON = "application/problem+json"
 _LOG = slogging.getLogger(__name__)
@@ -226,8 +234,9 @@ def operation_view(plugin, route):
                 raise ApiProblem(
                     401,
                     "api.unauthenticated",
-                    "a valid token is required",
+                    "a valid token is required. " + key_hint(),
                     headers={"WWW-Authenticate": 'Bearer realm="scitex"'},
+                    extra=key_link(),
                 )
             tiered = TieredCall(decide(op, caller, request))
             if (

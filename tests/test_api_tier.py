@@ -459,3 +459,12 @@ def test_a_literal_action_path_wins_over_an_item_path():
     paths = [str(p.pattern) for p in api_urlpatterns([ref], catch_all=False)]
     # Assert
     assert paths == ["api/v1/lit/tests/recommend", "api/v1/lit/tests/<str:test_id>"]
+
+
+def test_an_anonymous_401_links_the_key_page():
+    # Arrange
+    with override_settings(SCITEX_API_KEYS_URL="https://hub.example/keys/"):
+        # Act
+        response = _post("/api/v1/calc/notes", {"values": [1]})
+    # Assert
+    assert response.json()["link"] == "https://hub.example/keys/"

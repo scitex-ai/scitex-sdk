@@ -69,7 +69,7 @@ def denial(caller: ApiCaller, spec, tier: str) -> ApiProblem | None:
     whatever its account tier, exactly as on REST; the scope check still
     applies to keys.
     """
-    from ..api_tier import anonymous_allowed, public_tier
+    from ..api_tier import anonymous_allowed, key_hint, key_link, public_tier
 
     op = spec.operation
     if caller.via == "anonymous" and not op.public:
@@ -81,10 +81,20 @@ def denial(caller: ApiCaller, spec, tier: str) -> ApiProblem | None:
                 401,
                 "api.key_required",
                 "this tool is free to call with any SciTeX API key, but not "
-                "anonymously; send one as Authorization: Bearer",
+                "anonymously. " + key_hint(),
+                extra=key_link(),
             )
     in_public_tier = public_tier().entry(op) is not None
     if not in_public_tier and tier_rank(caller.tier) < tier_rank(tier):
+        if caller.via == "anonymous":
+            # An agent must be able to recover from this message alone.
+            return ApiProblem(
+                403,
+                "api.tier_required",
+                "this tool needs an API key: an anonymous session can use only "
+                "the public tools. " + key_hint(),
+                extra={"required_tier": tier, **key_link()},
+            )
         return ApiProblem(
             403,
             "api.tier_required",

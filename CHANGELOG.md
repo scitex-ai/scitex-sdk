@@ -20,6 +20,15 @@ All notable changes to `scitex-sdk`.
   plugin that declares secret fields (the Hub's token routes) needs a reader
   on 0.5.2 or later.
 
+## [0.5.1] - 2026-11-29
+
+- An anonymous caller refused by the public tier gets a message it can act on:
+  REST 401 `api.unauthenticated`, `api.key_required` and hosted-MCP 403
+  `api.tier_required` now say to create an API key, where (the host's
+  `SCITEX_API_KEYS_URL`, also returned as `link`), and how to send it
+  (`Authorization: Bearer <key>`, an HTTP header for MCP clients). Codes and
+  statuses are unchanged.
+
 ## [0.5.0] - 2026-11-29
 
 - `scitex_sdk.app.api_plugin` is now a package of cohesive modules

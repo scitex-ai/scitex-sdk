@@ -39,6 +39,8 @@ from ._call import (
     TieredCall,
     anonymous_caller,
     check_request_size,
+    key_hint,
+    key_link,
     run_tiered,
 )
 from ._capacity import (
@@ -97,6 +99,8 @@ __all__ = [
     "client_key",
     "decide",
     "flag_call",
+    "key_hint",
+    "key_link",
     "measured",
     "priority_class",
     "profile_for",
