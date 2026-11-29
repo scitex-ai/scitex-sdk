@@ -45,7 +45,7 @@ from scitex_sdk.app.api_plugin import (
 )
 from scitex_sdk.app.api_rules import check_contract, operation_violations
 from scitex_sdk.app.api_verbs import (
-    find_dictionary,
+    dictionary_for,
     read_verb_exceptions,
     verb_violations,
 )
@@ -78,12 +78,18 @@ def check_plugin(plugin: ApiPlugin, *, verb_exceptions: dict | None = None) -> l
     ) + _openapi_violations(plugin)
 
 
-def _verb_exceptions(given: dict | None) -> dict:
-    """The package's ``verb_exceptions:`` (API-V003), from the project at cwd."""
+def _verb_exceptions(given: dict | None, plugin: ApiPlugin) -> dict | None:
+    """The package's ``verb_exceptions:`` (API-V003), or None when unknowable.
+
+    Given explicitly, they are used as is. Otherwise they are read only from
+    the project at cwd that declares ``plugin`` (``api_verbs.dictionary_for``);
+    for any other plugin (a host checking installed leaves) the answer is None
+    and API-V003 is left to the owning package's own contract test.
+    """
     if given is not None:
         return given
-    path = find_dictionary()
-    return read_verb_exceptions(path) if path is not None else {}
+    path = dictionary_for(plugin.id)
+    return read_verb_exceptions(path) if path is not None else None
 
 
 def declaration_violations(
@@ -117,10 +123,11 @@ def declaration_violations(
         out.extend(
             Violation(r, op.operation_id, m) for r, m in operation_violations(op)
         )
-    out.extend(
-        Violation(r, oid, m)
-        for r, oid, m in verb_violations(ops, _verb_exceptions(verb_exceptions))
-    )
+    exceptions = _verb_exceptions(verb_exceptions, plugin)
+    if exceptions is not None:
+        out.extend(
+            Violation(r, oid, m) for r, oid, m in verb_violations(ops, exceptions)
+        )
     specs = {spec.name: spec for spec in tool_specs(plugin)}
     if sorted(specs) != sorted(op.mcp_name for op in ops):
         out.append(Violation("API-T002", plugin.id, "MCP tools differ from operations"))
