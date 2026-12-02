@@ -19,6 +19,11 @@ PLUGIN = ApiPlugin(id='demo', title='Demo', api_version='1.0.0', routes=[
 """
 
 
+# A hang guard for a fresh child interpreter or shell, not a speed limit:
+# starting one on a loaded shared runner can take well over 10 s.
+CHILD_DEADLINE_SECONDS = 300
+
+
 @pytest.fixture
 def api_repo(tmp_path):
     root = tmp_path
@@ -324,7 +329,7 @@ def test_missing_api_scanner_refuses_provider_loading(tmp_path):
         [sys.executable, "-I", "-c", program, str(tmp_path)],
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=CHILD_DEADLINE_SECONDS,
         check=False,
     )
     # Assert

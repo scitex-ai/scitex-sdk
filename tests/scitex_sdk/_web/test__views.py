@@ -9,6 +9,11 @@ from scitex_sdk import list_bundled_skills
 from scitex_sdk._web._views import bundled_skills
 
 
+# A hang guard for a fresh child interpreter or shell, not a speed limit:
+# starting one on a loaded shared runner can take well over 10 s.
+CHILD_DEADLINE_SECONDS = 300
+
+
 def test_get_serializes_actual_bundled_names_without_paths():
     # Arrange
     request = RequestFactory().get("/unmounted/skills")
@@ -65,7 +70,7 @@ def test_web_get_does_not_create_user_configuration_or_state(tmp_path):
         env=environment,
         text=True,
         capture_output=True,
-        timeout=10,
+        timeout=CHILD_DEADLINE_SECONDS,
         check=True,
     )
     observed = json.loads(result.stdout)
@@ -111,7 +116,7 @@ def test_physically_missing_bundle_returns_typed_error_without_paths(tmp_path):
         [sys.executable, "-I", "-c", program, str(tmp_path)],
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=CHILD_DEADLINE_SECONDS,
         check=True,
     )
     observed = json.loads(result.stdout)
