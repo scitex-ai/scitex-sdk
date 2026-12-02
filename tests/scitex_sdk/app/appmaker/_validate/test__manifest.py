@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 
 from scitex_sdk.app.appmaker._validate import (
+    MANIFEST_REQUIRED_KEYS,
     validate_manifest,
     validate_manifest_advisory,
-    MANIFEST_REQUIRED_KEYS,
 )
+
 from ._helpers import (
     write_manifest,
 )
-
 
 # ---------------------------------------------------------------------------
 # Tests: validate_manifest
@@ -111,6 +111,30 @@ class TestValidateManifest:
         # Assert
         # a typo must fail loud here, naming the field.
         assert any("mobile_layout" in e for e in errors)
+
+    def test_opens_declaration_is_valid(self, tmp_path):
+        # Arrange
+        data: dict = {k: "value" for k in MANIFEST_REQUIRED_KEYS}
+        data["opens"] = {
+            "projects_with": ["claims.json"],
+            "file_extensions": [".pdf"],
+            "file_param": "file",
+        }
+        write_manifest(tmp_path, data)
+        # Act
+        errors = validate_manifest(tmp_path)
+        # Assert
+        assert errors == []
+
+    def test_opens_with_unknown_key_is_rejected(self, tmp_path):
+        # Arrange
+        data: dict = {k: "value" for k in MANIFEST_REQUIRED_KEYS}
+        data["opens"] = {"project_with": ["claims.json"]}
+        write_manifest(tmp_path, data)
+        # Act
+        errors = validate_manifest(tmp_path)
+        # Assert
+        assert any("opens" in e and "project_with" in e for e in errors)
 
     def test_name_without_app_suffix_is_not_an_error(self, tmp_path):
         """The suffix convention is advice; enforcing it made it unclearable."""
