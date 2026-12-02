@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Publish a SciTeX app to the cloud server."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+
+from ..sdk._transport import require_secure_transport
 
 
 def publish(app_dir: str | Path, server_url: str, token: str) -> dict:
@@ -54,6 +55,7 @@ def publish(app_dir: str | Path, server_url: str, token: str) -> dict:
     # Submit via JWT-authenticated endpoint
     # Route: apps/store/api/<module_name>/submit/
     url = f"{server_url.rstrip('/')}/apps/store/api/{project_name}/submit/"
+    require_secure_transport(url)
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
