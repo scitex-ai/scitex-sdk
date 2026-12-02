@@ -23,6 +23,9 @@ TOKENS = {
     "project-token": (("notes:notes:write",), "member", "alice/notes"),
     "catalog-only": (("catalog:*:read",), "member", None),
 }
+#: Tokens with this prefix make the authenticator raise with the token in its
+#: message, as a careless host hook might.
+ECHOING_PREFIX = "echo-"
 METERED = []
 LIMITED = {"on": False}
 STORE = InMemoryIdempotencyStore()
@@ -32,6 +35,11 @@ PROJECT_ROOTS = {}  # "owner/slug" -> directory; filled by the test fixture
 def caller(request):
     header = request.headers.get("Authorization", "")
     token = header.removeprefix("Bearer ").strip()
+    if token.startswith(ECHOING_PREFIX):
+        # A careless host hook that quotes the credential in its error.
+        from scitex_sdk.host import AccessError
+
+        raise AccessError(f"unknown key {token}", 401)
     if token not in TOKENS:
         return None
     scopes, tier, project = TOKENS[token]

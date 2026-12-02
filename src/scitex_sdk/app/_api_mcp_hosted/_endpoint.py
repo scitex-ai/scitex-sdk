@@ -48,6 +48,33 @@ def _sdk_version() -> str:
     return str(__version__)
 
 
+#: Fixed texts for a failing host authenticate hook. The hook's own exception
+#: text never reaches the response: it may quote the presented credential.
+_AUTH_DETAILS = {
+    401: "the bearer token is not valid",
+    403: "the bearer token is not allowed here",
+}
+
+
+def _auth_problem(problem: ApiProblem, challenge) -> ApiProblem:
+    """``problem`` with its status kept and its detail replaced by fixed text."""
+    status = problem.status
+    if status in _AUTH_DETAILS:
+        detail = _AUTH_DETAILS[status]
+    elif status >= 500:
+        detail = "API authentication is temporarily unavailable"
+    else:
+        detail = "authentication failed"
+    headers = challenge("invalid_token") if status == 401 else None
+    return ApiProblem(
+        status,
+        problem.code,
+        detail,
+        retryable=problem.retryable,
+        headers=headers,
+    )
+
+
 class HostedMcp:
     """The hosted MCP endpoint over ``plugins`` (admitted ``ApiPlugin``).
 
@@ -240,7 +267,7 @@ class HostedMcp:
             try:
                 caller = hooks.authenticate(request.native)
             except Exception as exc:
-                raise problem_from(exc) from exc
+                raise _auth_problem(problem_from(exc), self._challenge) from exc
         if caller is None or caller.via == "session":
             # API-A002: a credential that is presented but does not resolve is
             # a 401, never a fall-back to anonymous or to the session.
