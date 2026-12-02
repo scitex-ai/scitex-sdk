@@ -4,6 +4,13 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- Manifests may declare what an app opens, so a host can offer one "Open
+  with" menu instead of a button per app: `"opens": {"projects_with": [...],
+  "file_extensions": [...], "file_param": "..."}`. `validate_manifest`
+  rejects an unknown key or a malformed value; `scitex_sdk.app.embed`
+  exports `normalize_opens` and `Opens` (`opens_project(root)`,
+  `opens_file(name)`), so every host decides menu membership the same way.
+
 ## [0.5.4] - 2026-12-03
 
 - The client sends an API token only over `https://`, or over `http://` to

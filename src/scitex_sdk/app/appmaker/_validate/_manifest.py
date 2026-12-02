@@ -145,6 +145,17 @@ def validate_manifest(app_dir: str | Path) -> list[str]:
             f"explicitly desktop-only; true = a working phone layout."
         )
 
+    # 'opens' is OPTIONAL (absent -> the app is not offered in a host's
+    # "Open with" menu) but CLOSED when present: a typo'd key or a bad path
+    # must fail loud here, not as a silently missing menu entry.
+    if "opens" in data:
+        from ..._app_opens import normalize_opens
+
+        try:
+            normalize_opens(data["opens"])
+        except ValueError as exc:
+            errors.append(f"manifest.json {exc}")
+
     # 'mount_policy' is OPTIONAL (absent -> open mount, the back-compatible
     # default) but when present it is CLOSED: a file-touching plugin
     # without a jail block, a jail without the login boundary, or a typo'd
