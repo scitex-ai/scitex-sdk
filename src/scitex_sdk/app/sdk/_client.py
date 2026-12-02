@@ -15,6 +15,8 @@ import scitex_logging as slogging
 import os
 from typing import Optional
 
+from ._transport import require_secure_transport
+
 log = slogging.getLogger(__name__)
 
 
@@ -51,6 +53,7 @@ class PlatformClient:
         headers = {"X-Requested-With": "XMLHttpRequest"}
 
         if self.token:
+            require_secure_transport(url)
             headers["Authorization"] = f"Bearer {self.token}"
 
         method = method.upper()
