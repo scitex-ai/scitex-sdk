@@ -113,13 +113,23 @@ class TierRateLimiter:
     ``SCITEX_API_RATE_BUCKETS`` over :data:`DEFAULT_RATE_BUCKETS`. A refusal is
     429 ``api.rate_limited`` with ``Retry-After``, ``RateLimit-Policy`` and
     ``RateLimit`` (API-H002).
+
+    Without explicit ``buckets`` the setting is read on every check, not once:
+    the host builds this hook once and keeps it, so a value read at build time
+    would outlive any later change to the setting.
     """
 
     def __init__(self, buckets: Mapping | None = None):
+        self._buckets = None if buckets is None else dict(buckets)
+
+    @property
+    def buckets(self) -> dict:
         configured = (
-            buckets if buckets is not None else setting("SCITEX_API_RATE_BUCKETS")
+            self._buckets
+            if self._buckets is not None
+            else setting("SCITEX_API_RATE_BUCKETS")
         )
-        self.buckets = {**DEFAULT_RATE_BUCKETS, **dict(configured or {})}
+        return {**DEFAULT_RATE_BUCKETS, **dict(configured or {})}
 
     def check(self, caller, operation, request, decision: TierDecision | None = None):
         decision = decision or decide(operation, caller, request)
