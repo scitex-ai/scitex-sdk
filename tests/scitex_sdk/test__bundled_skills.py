@@ -8,6 +8,11 @@ from click.testing import CliRunner
 from scitex_sdk import list_bundled_skills
 
 
+# A hang guard for a fresh child interpreter or shell, not a speed limit:
+# starting one on a loaded shared runner can take well over 10 s.
+CHILD_DEADLINE_SECONDS = 300
+
+
 @pytest.mark.parametrize("component", ["app", "ui"])
 def test_bundled_names_match_existing_cli_list(component):
     # Arrange
@@ -62,7 +67,7 @@ def test_public_helper_reads_no_user_state_or_optional_framework(tmp_path):
         env=environment,
         text=True,
         capture_output=True,
-        timeout=10,
+        timeout=CHILD_DEADLINE_SECONDS,
         check=True,
     )
     observed = json.loads(result.stdout)
