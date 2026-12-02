@@ -377,6 +377,29 @@ def test_an_invalid_key_is_a_401_invalid_token(mcp_host):
     )
 
 
+def test_an_auth_hook_error_never_echoes_the_token(mcp_host):
+    # Arrange
+    url = f"{mcp_host}/api/v1/mcp"
+    secret = host.ECHOING_PREFIX + "s3cr3t-value"
+    # Act
+    _status, _headers, body = _post(url, _rpc("tools/list"), token=secret)
+    # Assert
+    assert secret.encode() not in body
+
+
+def test_an_auth_hook_error_keeps_its_401_challenge(mcp_host):
+    # Arrange
+    url = f"{mcp_host}/api/v1/mcp"
+    secret = host.ECHOING_PREFIX + "s3cr3t-value"
+    # Act
+    status, headers, _ = _post(url, _rpc("tools/list"), token=secret)
+    # Assert
+    assert (status, 'error="invalid_token"' in headers["WWW-Authenticate"]) == (
+        401,
+        True,
+    )
+
+
 def test_get_is_405_since_no_stream_is_offered(mcp_host):
     # Arrange
     request = urllib.request.Request(f"{mcp_host}/api/v1/mcp", method="GET")
