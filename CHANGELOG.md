@@ -4,6 +4,17 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-03
+
+- The client sends an API token only over `https://`, or over `http://` to
+  loopback. `PlatformClient`, `dev_install` and `publish` refuse any other
+  `http://` target before the request (`InsecureTransportError`); a private
+  network without TLS opts in with `SCITEX_ALLOW_INSECURE_HTTP=1`. The refusal
+  names the host, never the token.
+- `TierRateLimiter` without explicit `buckets` reads `SCITEX_API_RATE_BUCKETS`
+  on every check, so a host that builds the limiter once still sees settings
+  changes. Explicit constructor buckets still win.
+
 ## [0.5.3] - 2026-11-29
 
 - API-V003 is judged only by the package that owns the plugin. The contract test
