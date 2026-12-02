@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-03
+
 - Manifests may declare what an app opens, so a host can offer one "Open
   with" menu instead of a button per app: `"opens": {"projects_with": [...],
   "file_extensions": [...], "file_param": "..."}`. `validate_manifest`
