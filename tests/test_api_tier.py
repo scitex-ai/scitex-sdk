@@ -308,6 +308,18 @@ def test_public_callers_are_rate_limited_per_ip():
     )
 
 
+def test_the_rate_limiter_hook_follows_a_changed_bucket_setting():
+    # Arrange: the hook is built once, under the first bucket setting
+    _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Act
+    with override_settings(
+        SCITEX_API_RATE_BUCKETS={"public": {"per_minute": 1, "per_day": 100}}
+    ):
+        limited = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    assert limited.status_code == 429
+
+
 def test_an_oversized_public_request_is_a_413():
     # Arrange
     with override_settings(
@@ -449,8 +461,12 @@ def test_a_literal_action_path_wins_over_an_item_path():
     ops = (
         ApiOperation("lit", "tests", "get", "tests._api_ops_tier:create_note"),
         ApiOperation(
-            "lit", "tests", "recommend", "tests._api_ops_tier:create_note",
-            item=False, read_only=True,
+            "lit",
+            "tests",
+            "recommend",
+            "tests._api_ops_tier:create_note",
+            item=False,
+            read_only=True,
         ),
     )
     leaf.LITERAL_PLUGIN = build_plugin("lit", "Lit", "1", ops)
