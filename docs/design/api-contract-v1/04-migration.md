@@ -15,7 +15,7 @@ a mapping are one row, which states how many members it has.
 
 | Column | Values |
 |---|---|
-| Mech | **Rewrite**, **Facade** or **Remove** (see [03 §7](03-decisions-taken.md)); **Int** = internal-only, kept on the allowlist; **Std** = standards-defined, outside the grammar; **Done** = already v1 |
+| Mech | **Rewrite**, **Facade** or **Remove** (see [03 §7](03-decisions-taken.md)); **Int** = internal-only, kept on the allowlist; **Std** = standards-defined, outside the grammar; **Done** = already v1; **Deferred** = not built yet, the row names the card holding the design it waits for |
 | Brk | breaking for an existing caller: y / n |
 | Eff | S ≤ 1 day, M = 2–4 days, L = 1–2 weeks |
 | Pre | **P** = must land before beta; **F** = can follow behind a stable v1 facade |
@@ -144,7 +144,7 @@ a mapping are one row, which states how many members it has.
 | 108 | figrecipe `api/compose` | `POST /api/v1/figrecipe/figures/compose` (202) | `figrecipe_figures_compose` | figrecipe | Rewrite | n | S | F |
 | 109 | figrecipe `api/chat/stream`, `stats/*_bracket`, ≈50 other handlers | — (UI) | — | figrecipe | Int | n | S | F |
 | 110 | stats `api/run` | `POST /api/v1/stats/tests/{test_id}/run` | `stats_tests_run` | stats | Rewrite; legacy Int | n | S | P |
-| 111 | stats `api/run-all` | `POST /api/v1/stats/test-batches` (202) | `stats_test_batches_create` | stats | Rewrite | n | S | F |
+| 111 | stats `api/run-all` | `POST /api/v1/stats/test-batches` (202) | `stats_test_batches_create` | stats | **Deferred**: the hub owns async jobs; the leaf stays a synchronous runner (card `hub-api-async-job-store-20261129`) | n | S | F |
 | 112 | stats `api/{recommend,recommend-test}`, `api/public/recommend` (anonymous) | `POST /api/v1/stats/tests/recommend` | `stats_tests_recommend` | stats | Rewrite; anonymous copy Remove | y | S | P |
 | 113 | stats `api/{describe,effect-size,power,posthoc,correct}` | as #60–#65 | as #60–#65 | stats | Rewrite; legacy Int | n | S | F |
 | 114 | stats `api/plot` | `POST /api/v1/figrecipe/figures` | `figrecipe_figures_create` | figrecipe | Remove | n | S | F |
