@@ -1,4 +1,5 @@
 """Host authority and local capabilities against only synthetic workspaces."""
+
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -58,8 +59,10 @@ def hosted(tmp_path):
     projects, storage = Projects(), Storage(tmp_path)
     module._projects = projects
     with override_settings(
-        SCITEX_APP_MODE="hub", SCITEX_PROJECT_PROVIDER=__name__ + "._projects",
-        SCITEX_PROJECT_STORAGE=storage, SCITEX_PROJECT_STORE=None,
+        SCITEX_APP_MODE="hub",
+        SCITEX_PROJECT_PROVIDER=__name__ + "._projects",
+        SCITEX_PROJECT_STORAGE=storage,
+        SCITEX_PROJECT_STORE=None,
     ):
         try:
             yield projects, storage
@@ -87,8 +90,12 @@ def local_project(tmp_path):
     with override_settings(
         SCITEX_LOCAL_PROJECT_ROOT=str(tmp_path),
         SCITEX_LOCAL_PROJECT_STORES={
-            "owned": {"tenant_id": str(tenant), "dsn": "synthetic-private-connection",
-                      "project_scope": "owned", "owner_role": "synthetic_role"},
+            "owned": {
+                "tenant_id": str(tenant),
+                "dsn": "synthetic-private-connection",
+                "project_scope": "owned",
+                "owner_role": "synthetic_role",
+            },
         },
     ):
         yield tmp_path, tenant
@@ -188,7 +195,9 @@ def test_denied_explicit_project_does_not_reach_storage(hosted):
     assert storage.calls == []
 
 
-@pytest.mark.parametrize("setting", ["SCITEX_PROJECT_PROVIDER", "SCITEX_PROJECT_STORAGE"])
+@pytest.mark.parametrize(
+    "setting", ["SCITEX_PROJECT_PROVIDER", "SCITEX_PROJECT_STORAGE"]
+)
 def test_missing_host_capability_has_no_local_fallback(hosted, setting):
     # Arrange
     req = request()
@@ -287,24 +296,34 @@ class Store:
         return self.result
 
 
-@pytest.mark.parametrize("result", [
-    None, object(), StoreAccess(UUID(int=0), "synthetic", "owned", "role"),
-    StoreAccess(uuid4(), "", "owned", "role"),
-    StoreAccess(uuid4(), "synthetic", "", "role"),
-    StoreAccess(uuid4(), "synthetic", "owned", ""),
-])
+@pytest.mark.parametrize(
+    "result",
+    [
+        None,
+        object(),
+        StoreAccess(UUID(int=0), "synthetic", "owned", "role"),
+        StoreAccess(uuid4(), "", "owned", "role"),
+        StoreAccess(uuid4(), "synthetic", "", "role"),
+        StoreAccess(uuid4(), "synthetic", "owned", ""),
+    ],
+)
 def test_invalid_store_capability_refuses_without_ambient_configuration(result):
     # Arrange
     req = request()
     # Act
     # Assert
-    with override_settings(SCITEX_PROJECT_STORE=Store(result)), pytest.raises(CapabilityUnavailable):
+    with (
+        override_settings(SCITEX_PROJECT_STORE=Store(result)),
+        pytest.raises(CapabilityUnavailable),
+    ):
         store_access(req, "owned")
 
 
 def test_private_store_capability_is_returned_by_identity():
     # Arrange
-    capability = StoreAccess(uuid4(), "synthetic-private-connection", "owned", "synthetic_role")
+    capability = StoreAccess(
+        uuid4(), "synthetic-private-connection", "owned", "synthetic_role"
+    )
     # Act
     with override_settings(SCITEX_PROJECT_STORE=Store(capability)):
         result = store_access(request(), "owned")
@@ -312,9 +331,46 @@ def test_private_store_capability_is_returned_by_identity():
     assert result is capability
 
 
+@pytest.mark.parametrize("reference", [262, None, b"owned"])
+def test_store_access_refuses_a_non_string_project_reference(reference):
+    # Arrange
+    capability = StoreAccess(
+        uuid4(), "synthetic-private-connection", "owned", "synthetic_role"
+    )
+    req = request()
+    # Act
+    # Assert
+    with (
+        override_settings(SCITEX_PROJECT_STORE=Store(capability)),
+        pytest.raises(TypeError, match="owner/slug"),
+    ):
+        store_access(req, reference)
+
+
+def test_store_access_refusal_does_not_reach_the_provider():
+    # Arrange
+    calls = []
+
+    class RecordingStore:
+        def store_access(self, project_id, req):
+            calls.append(project_id)
+
+    req = request()
+    # Act
+    with override_settings(SCITEX_PROJECT_STORE=RecordingStore()):
+        try:
+            store_access(req, 262)
+        except TypeError:
+            pass
+    # Assert
+    assert calls == []
+
+
 def test_private_store_capability_does_not_print_its_connection():
     # Arrange
-    capability = StoreAccess(uuid4(), "synthetic-private-connection", "owned", "synthetic_role")
+    capability = StoreAccess(
+        uuid4(), "synthetic-private-connection", "owned", "synthetic_role"
+    )
     # Act
     displayed = repr(capability)
     # Assert
@@ -366,7 +422,9 @@ def test_local_store_has_no_fallback_for_an_unconfigured_owned_project(tmp_path)
     # Act
     # Assert
     with (
-        override_settings(SCITEX_LOCAL_PROJECT_ROOT=str(tmp_path), SCITEX_LOCAL_PROJECT_STORES={}),
+        override_settings(
+            SCITEX_LOCAL_PROJECT_ROOT=str(tmp_path), SCITEX_LOCAL_PROJECT_STORES={}
+        ),
         pytest.raises(CapabilityUnavailable),
     ):
         LocalProjectStore().store_access("owned", req)
@@ -419,7 +477,9 @@ def test_allowed_write_validates_permission_before_and_after_resolution(hosted):
     _, storage = hosted
     permission_calls = []
     real_can_write = storage.can_write
-    storage.can_write = lambda project_id, req: permission_calls.append(project_id) or real_can_write(project_id, req)
+    storage.can_write = lambda project_id, req: (
+        permission_calls.append(project_id) or real_can_write(project_id, req)
+    )
     req = request()
     # Act
     access = project_access(req, write=True)
@@ -432,6 +492,7 @@ def test_missing_permission_check_maps_to_capability_failure(hosted, tmp_path):
     from types import SimpleNamespace
 
     from django.test import override_settings
+
     from scitex_sdk.host import CapabilityUnavailable
 
     hosted
@@ -439,7 +500,9 @@ def test_missing_permission_check_maps_to_capability_failure(hosted, tmp_path):
     # Act
     try:
         with override_settings(
-            SCITEX_APP_MODE="hub", SCITEX_PROJECT_STORAGE=storage, SCITEX_PROJECT_STORE=None,
+            SCITEX_APP_MODE="hub",
+            SCITEX_PROJECT_STORAGE=storage,
+            SCITEX_PROJECT_STORE=None,
         ):
             project_access(request(), write=True)
         outcome = "admitted"
@@ -473,7 +536,12 @@ def test_revocation_during_path_resolution_denies_without_capability(hosted, tmp
     if cap is not None:
         marker.write_text("backend-effect", encoding="utf-8")
     # Assert
-    assert outcome == "AccessError:403" and cap is None and not marker.exists() and projects.selections == []
+    assert (
+        outcome == "AccessError:403"
+        and cap is None
+        and not marker.exists()
+        and projects.selections == []
+    )
 
 
 def test_host_api_identity_can_resolve_the_authorized_project(hosted):
@@ -496,7 +564,9 @@ def test_host_api_identity_is_bound_to_the_request_before_provider_resolution(ho
     assert anonymous.user is owner
 
 
-@pytest.mark.parametrize("identity", [None, SimpleNamespace(is_authenticated=False), object()])
+@pytest.mark.parametrize(
+    "identity", [None, SimpleNamespace(is_authenticated=False), object()]
+)
 def test_unconfirmed_host_identity_cannot_reach_the_workspace(hosted, identity):
     # Arrange
     anonymous = request(False)
@@ -521,6 +591,7 @@ def test_session_project_access_does_not_call_the_api_authenticator(hosted):
     # Arrange
     def refuse_call(req):
         raise AssertionError("A session identity must take precedence")
+
     # Act
     with override_settings(SCITEX_API_AUTHENTICATOR=refuse_call):
         capability = project_access(request())
