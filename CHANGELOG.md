@@ -4,6 +4,14 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-04
+
+- `scitex_sdk.host.store_access(request, project_id)` refuses a non-`str`
+  project reference with a `TypeError` naming the expected form (the
+  `ProjectAccess.id` from `project_access`, e.g. `"owner/slug"`), before any
+  provider is reached. A database primary key used to crash inside the host's
+  provider with `AttributeError` (#195).
+
 ## [0.5.5] - 2026-12-03
 
 - Manifests may declare what an app opens, so a host can offer one "Open
