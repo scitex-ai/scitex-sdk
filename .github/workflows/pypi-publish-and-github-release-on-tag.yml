@@ -39,9 +39,11 @@ jobs:
           && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
           || fromJSON('["ubuntu-latest"]') }}
     strategy:
-      # Fresh Python/dependency trees share the runner disk. Bound I/O fan-out
-      # instead of changing the subprocess deadlines or dropping a version.
-      max-parallel: 1
+      # Each matrix leg runs as its own job on its own runner, with its own
+      # workspace and RUNNER_TEMP trees, so the legs do not share one
+      # dependency tree. max-parallel: 1 only serialized them: 3.13 sat queued
+      # behind 3.11 and 3.12 for 30+ min while runners were idle.
+      max-parallel: 3
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
