@@ -38,7 +38,7 @@ class StorageRefused(AccessError):
         status: int = 402,
         *,
         code: str = "",
-        link: Optional[str] = None,
+        link: str | None = None,
     ):
         super().__init__(message, status)
         self.code = code
@@ -55,15 +55,15 @@ class StorageBudget:
     ``warning``, ``blocked``).
     """
 
-    used_bytes: Optional[int] = None
-    quota_bytes: Optional[int] = None
-    max_file_bytes: Optional[int] = None
-    spend_level: Optional[str] = None
-    spend_percent: Optional[float] = None
-    link: Optional[str] = None
+    used_bytes: int | None = None
+    quota_bytes: int | None = None
+    max_file_bytes: int | None = None
+    spend_level: str | None = None
+    spend_percent: float | None = None
+    link: str | None = None
 
     @property
-    def remaining_bytes(self) -> Optional[int]:
+    def remaining_bytes(self) -> int | None:
         if self.used_bytes is None or self.quota_bytes is None:
             return None
         return max(0, self.quota_bytes - self.used_bytes)
@@ -152,9 +152,7 @@ def project_access(
         try:
             return storage.can_write(project.id, request) is True
         except Exception as exc:
-            raise CapabilityUnavailable(
-                "Write permission check unavailable"
-            ) from exc
+            raise CapabilityUnavailable("Write permission check unavailable") from exc
 
     if write:
         # Authorization precedes resolution: a write request without an
@@ -176,7 +174,20 @@ def project_access(
 
 
 def store_access(request, project_id: str) -> StoreAccess:
-    """Private store configuration for an authorized project; no ambient fallback."""
+    """Private store configuration for an authorized project; no ambient fallback.
+
+    ``project_id`` is the host's project reference string, the same one
+    :func:`project_access` reports as ``ProjectAccess.id`` (a hub uses
+    ``"<owner>/<slug>"``). A database primary key is not a reference: it means
+    different things on different hosts, so a non-``str`` is refused with a
+    ``TypeError`` naming the expected form instead of failing inside a provider.
+    """
+    if not isinstance(project_id, str):
+        raise TypeError(
+            "store_access needs the project reference as a str (the "
+            "ProjectAccess.id from project_access, e.g. 'owner/slug'), got "
+            f"{type(project_id).__name__}"
+        )
     capability = _provider("SCITEX_PROJECT_STORE").store_access(project_id, request)
     if not isinstance(capability, StoreAccess):
         raise CapabilityUnavailable("Private store configuration is invalid")
