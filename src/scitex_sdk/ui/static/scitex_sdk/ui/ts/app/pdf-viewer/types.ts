@@ -133,6 +133,14 @@ export interface PdfViewerApi {
   getScale(): number;
   /** Set the scale so the page width fills the container, then re-render. */
   fitWidth(): Promise<void>;
+  /**
+   * Set the scale so the first page's TEXT block (the sheet without its print
+   * margins) fills the container's width, and scroll it into view. Meant for
+   * narrow panes, where a whole sheet renders its text too small to read.
+   * Falls back to `fitWidth` for a page without text. Optional so other
+   * implementations of this interface keep compiling.
+   */
+  fitContentWidth?(): Promise<void>;
   /** Scroll the container to the given 1-based page. No-op if out of range. */
   scrollToPage(page: number): void;
   /** Replace the controlled overlay marks (consumer owns the feed). */
