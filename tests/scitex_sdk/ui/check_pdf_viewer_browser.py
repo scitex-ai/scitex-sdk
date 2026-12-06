@@ -80,7 +80,8 @@ viewer.setInteractive(false);await viewer.load('/fixture.pdf');window.ready=true
         page.route("http://pdf.test/**", serve)
         page.goto("http://pdf.test/")
         page.wait_for_function("window.ready===true")
-        assert page.locator("#viewer canvas").count() == 4
+        # Two rasters; no pen overlay canvases in read mode without marks.
+        assert page.locator("#viewer canvas").count() == 2
         assert (
             "SDK fixture searchable text"
             in page.locator("[data-stx-pdf-layer=text]").first.inner_text()

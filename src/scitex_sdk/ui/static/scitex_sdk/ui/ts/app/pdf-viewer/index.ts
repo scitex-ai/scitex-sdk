@@ -47,7 +47,8 @@ import {
   textExtent,
 } from "./geometry";
 import { drawMark, drawStroke, resolveColor } from "./marks-draw";
-import { NearPages } from "./near-pages";
+import { cancelled, NearPages } from "./near-pages";
+import { localPoint, pointerToPdf } from "./pen-input";
 
 export * from "./types";
 export {
@@ -258,6 +259,7 @@ class PdfViewer implements PdfViewerApi {
         viewport,
         transform: backing.ratio !== 1 ? [backing.ratio, 0, 0, backing.ratio, 0, 0] : undefined,
       });
+      this.nearPages?.holdDuringScroll(view.task);
       try {
         await view.task.promise;
       } finally {
@@ -277,6 +279,10 @@ class PdfViewer implements PdfViewerApi {
         TextLayer: this.loadedRuntime!.TextLayer,
         text: this.textLayer, links: this.linkLayer,
         navigate: (target) => this.scrollToPage(target),
+        pause: async () => {
+          await this.nearPages?.slice();
+          if (!this.current(view, scale)) throw cancelled();
+        },
       });
       if (!this.current(view, scale)) { cleanup(); return; }
       view.cleanup = cleanup;
@@ -292,7 +298,9 @@ class PdfViewer implements PdfViewerApi {
       && (this.eager || Boolean(this.nearPages?.near.has(view.pageNum)));
   }
 
+  /** The pen overlay (a page-sized canvas) exists only once pen input or a mark on the page needs it. */
   private ensureOverlay(view: PageView): void {
+    if (!view.page || (!view.overlay && !this.interactive && !this.marks.some((mark) => mark.page === view.pageNum))) return;
     const overlay = view.overlay ?? document.createElement("canvas");
     overlay.width = view.viewport.width;
     overlay.height = view.viewport.height;
@@ -376,21 +384,13 @@ class PdfViewer implements PdfViewerApi {
 
   // ---- coordinate helpers -------------------------------------------------
 
-  private localPoint(view: PageView, clientX: number, clientY: number): { cx: number; cy: number } {
-    const rect = view.wrap.getBoundingClientRect();
-    return {
-      cx: ((clientX - rect.left) / rect.width) * view.viewport.width,
-      cy: ((clientY - rect.top) / rect.height) * view.viewport.height,
-    };
-  }
-
   getCoords(clientX: number, clientY: number): PdfCoords | null {
     const view = this.views.find((candidate) => {
       const rect = candidate.wrap.getBoundingClientRect();
       return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
     });
     if (!view) return null;
-    const { cx, cy } = this.localPoint(view, clientX, clientY);
+    const { cx, cy } = localPoint(view, clientX, clientY);
     const [pdfX, pdfY] = view.viewport.convertToPdfPoint(cx, cy);
     return { page: view.pageNum, pdfX, pdfY };
   }
@@ -405,21 +405,15 @@ class PdfViewer implements PdfViewerApi {
     overlay.addEventListener("pointercancel", () => (this.draw = null));
   }
 
-  private toPdf(view: PageView, e: PointerEvent): PenPoint {
-    const { cx, cy } = this.localPoint(view, e.clientX, e.clientY);
-    const [x, y] = view.viewport.convertToPdfPoint(cx, cy);
-    return e.pressure ? { x, y, pressure: e.pressure } : { x, y };
-  }
-
   private onDown(view: PageView, e: PointerEvent): void {
     if (!this.interactive) return;
     view.overlay?.setPointerCapture(e.pointerId);
-    this.draw = { view, tool: this.tool, points: [this.toPdf(view, e)] };
+    this.draw = { view, tool: this.tool, points: [pointerToPdf(view, e)] };
   }
 
   private onMove(view: PageView, e: PointerEvent): void {
     if (!this.draw || this.draw.view !== view) return;
-    const pt = this.toPdf(view, e);
+    const pt = pointerToPdf(view, e);
     if (this.draw.tool === "freehand") this.draw.points.push(pt);
     else this.draw.points[1] = pt; // shape tools: [start, current]
     this.repaintView(view);
@@ -447,6 +441,7 @@ class PdfViewer implements PdfViewerApi {
     if (!enabled) this.draw = null; // cancel any in-progress stroke
     for (const view of this.views) {
       if (view.overlay) view.overlay.style.pointerEvents = enabled ? "auto" : "none";
+      else this.ensureOverlay(view);
     }
     this.repaint(); // marks keep rendering; only the live pen preview clears
   }
@@ -454,6 +449,7 @@ class PdfViewer implements PdfViewerApi {
   setMarks(marks: Mark[]): void {
     this.marks = marks.map((m) => ({ ...m }));
     this.hooks.onMarksChange?.(this.getMarks());
+    for (const view of this.views) if (!view.overlay) this.ensureOverlay(view);
     this.repaint();
   }
 

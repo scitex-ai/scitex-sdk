@@ -1,5 +1,21 @@
-/** SDK-owned PDF.js text and link layers. No application routes or data ports. */
+/**
+ * SDK-owned PDF.js text and link layers. No application routes or data ports.
+ *
+ * The text layer is the costliest part of a page. PDF.js measures every text
+ * run with a canvas `measureText`, and Chromium brings the document's style up
+ * to date before each measurement; built inside the live document, every
+ * appended run dirtied the style again, so a page of ~700 runs cost ~700
+ * style recalculations (0.4-0.7 s per page on a 4x-throttled phone, in single
+ * tasks). The layer is therefore built DETACHED and attached once, and its
+ * runs reach PDF.js in small batches with `pause()` between them, so no batch
+ * holds the main thread for long and a scroll can hold the rest back.
+ */
 import type { PDFDocumentProxy, PDFPageProxy, PageViewport } from "pdfjs-dist";
+
+type TextContent = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
+
+/** Text runs handed to PDF.js per task. */
+export const TEXT_BATCH = 48;
 
 interface LayerOptions {
   TextLayer: typeof import("pdfjs-dist").TextLayer;
@@ -10,6 +26,24 @@ interface LayerOptions {
   text: boolean;
   links: boolean;
   navigate(page: number): void;
+  /** Awaited between text batches (yield the main thread, wait out a scroll); may throw to cancel. */
+  pause?: () => Promise<void>;
+}
+
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** `content` as `TEXT_BATCH`-run chunks, awaiting `pause()` before every chunk after the first. */
+export function pacedTextContent(content: TextContent, pause: () => Promise<void>): ReadableStream<TextContent> {
+  let next = 0;
+  return new ReadableStream<TextContent>({
+    async pull(controller) {
+      if (next > 0) await pause();
+      const items = content.items.slice(next, next + TEXT_BATCH);
+      next += TEXT_BATCH;
+      controller.enqueue({ ...content, items });
+      if (next >= content.items.length) controller.close();
+    },
+  }, { highWaterMark: 0 });
 }
 
 /** Return cleanup for PDF.js text tasks and layer event listeners. */
@@ -27,22 +61,27 @@ export async function renderPageLayers(options: LayerOptions): Promise<() => voi
       transformOrigin: "0 0", zIndex: "1",
     });
     layer.style.setProperty("--scale-factor", String(viewport.scale));
-    element.append(layer);
-    owned.push(layer);
-    const task = new TextLayer({ textContentSource: await page.getTextContent(), container: layer, viewport });
+    const content = await page.getTextContent();
+    const task = new TextLayer({
+      textContentSource: pacedTextContent(content, options.pause ?? nextTask), container: layer, viewport,
+    });
     cancelText = () => task.cancel();
     await task.render();
     for (const span of layer.querySelectorAll<HTMLElement>("span, br")) {
       Object.assign(span.style, { position: "absolute", whiteSpace: "pre", color: "transparent", cursor: "text", transformOrigin: "0 0" });
     }
+    // Attached whole: one style and layout pass for all of the page's runs.
+    element.append(layer);
+    owned.push(layer);
   }
   if (options.links) {
     const layer = document.createElement("div");
     layer.dataset.stxPdfLayer = "links";
     Object.assign(layer.style, { position: "absolute", inset: "0", pointerEvents: "none", zIndex: "2" });
+    const annotations = await page.getAnnotations({ intent: "display" });
     element.append(layer);
     owned.push(layer);
-    for (const annotation of await page.getAnnotations({ intent: "display" })) {
+    for (const annotation of annotations) {
       if (annotation.subtype !== "Link" || !Array.isArray(annotation.rect)) continue;
       const [x0, y0, x1, y1] = viewport.convertToViewportRectangle(annotation.rect);
       const link = document.createElement("a");
