@@ -4,14 +4,22 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
-- `pdf-viewer` renders pages lazily: every page gets a sized mount at once
-  (new `onPageLayout` hook), but rasters and text/link layers are drawn only
-  for pages within half a viewport of the visible area, nearest first, and
-  released when they scroll away. `setScale`/`fitWidth` resize the mounts in
-  place instead of emptying the container, so the reading position survives.
-  `eager: true` keeps the old render-everything behaviour. Measured on a
-  16-page paper in the hub, rendering every page and text layer up front was
-  the viewer-side cause of a reader that could not scroll.
+## [0.5.7] - 2026-12-07
+
+- `pdf-viewer` renders pages lazily, so a long paper scrolls smoothly. Every
+  page gets a sized mount at once and reports it through the new
+  `onPageLayout` hook, so page jumps and anchors reach any page. Rasters and
+  text/link layers are drawn only for pages within half a viewport of the
+  visible area, nearest first, and are released when they scroll away
+  (`onPageRender` fires on each render, so attach overlays there).
+  `setScale`/`fitWidth` resize the mounts in place instead of emptying the
+  container, so the reading position survives a zoom. Pass `eager: true` to
+  render every page up front, for example for printing or export (#199).
+- `pdf-viewer` pages are sharp on high-density screens: the page canvas is
+  rendered at the device pixel ratio (up to 3x and 16 M pixels per canvas)
+  instead of being upscaled. New `fitContentWidth()` fits the page's text
+  block, not the whole sheet, to a narrow pane, so text on a phone is readable
+  without sideways scrolling (#198).
 
 ## [0.5.6] - 2026-12-04
 
