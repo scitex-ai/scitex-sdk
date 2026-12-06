@@ -92,6 +92,62 @@ export function contentBoxWidth(
   return content > 0 ? content : 0;
 }
 
+/** Device pixel ratios above this add memory, not legibility. */
+export const MAX_RENDER_PIXEL_RATIO = 3;
+/** Backing-store pixels one page canvas may hold (mobile browsers cap ~16.7M). */
+export const MAX_CANVAS_PIXELS = 16_000_000;
+
+/**
+ * The page canvas's backing size and the pixel ratio actually used.
+ *
+ * A canvas whose backing store equals its CSS size is drawn at one device
+ * pixel per CSS pixel and then scaled up by the browser on a high-density
+ * screen: on a phone (devicePixelRatio 2-3) the PDF text came out blurry.
+ * The page is therefore rendered at the device pixel ratio, clamped to
+ * ``MAX_RENDER_PIXEL_RATIO`` and to ``MAX_CANVAS_PIXELS`` so a large zoom
+ * cannot exceed what a mobile browser will allocate. Pure for the unit suite.
+ */
+export function canvasBackingSize(
+  cssWidth: number,
+  cssHeight: number,
+  devicePixelRatio: number,
+): { width: number; height: number; ratio: number } {
+  let ratio = Number.isFinite(devicePixelRatio) && devicePixelRatio > 1
+    ? Math.min(devicePixelRatio, MAX_RENDER_PIXEL_RATIO)
+    : 1;
+  const area = cssWidth * cssHeight;
+  if (area > 0 && area * ratio * ratio > MAX_CANVAS_PIXELS) {
+    ratio = Math.max(1, Math.sqrt(MAX_CANVAS_PIXELS / area));
+  }
+  return {
+    width: Math.max(1, Math.floor(cssWidth * ratio)),
+    height: Math.max(1, Math.floor(cssHeight * ratio)),
+    ratio,
+  };
+}
+
+/**
+ * The scale at which a page's TEXT block, not the whole sheet, fills the pane.
+ *
+ * On a narrow pane a fit-to-width page keeps its print margins, so the text
+ * occupies a fraction of a phone screen at an unreadable size. Fitting the
+ * horizontal extent of the page's text (``contentLeft``..``contentRight`` in
+ * PDF units) plus ``gutter`` CSS px each side gives the largest scale at which
+ * every line is still fully visible without sideways scrolling. Returns 0 when
+ * there is nothing to fit.
+ */
+export function contentFitScale(
+  paneWidth: number,
+  contentLeft: number,
+  contentRight: number,
+  gutter = 8,
+): number {
+  const content = contentRight - contentLeft;
+  const room = paneWidth - 2 * gutter;
+  if (!(content > 0) || !(room > 0)) return 0;
+  return room / content;
+}
+
 /** The container's content-box width, from the live box model. */
 function containerContentWidth(container: HTMLElement): number {
   const style = getComputedStyle(container);
@@ -174,7 +230,14 @@ class PdfViewer implements PdfViewerApi {
       const viewport = page.getViewport({ scale: this.scale });
       const view = this.mountPage(n, viewport);
       const ctx = view.page.getContext("2d");
-      if (ctx) await page.render({ canvasContext: ctx, viewport }).promise;
+      const ratio = view.page.width / viewport.width;
+      if (ctx) {
+        await page.render({
+          canvasContext: ctx,
+          viewport,
+          transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
+        }).promise;
+      }
       if (this.destroyed || epoch !== this.renderEpoch) return;
       if (this.textLayer || this.linkLayer) {
         const cleanup = await renderPageLayers({
@@ -225,6 +288,44 @@ class PdfViewer implements PdfViewerApi {
     if (target > 0 && Number.isFinite(target)) await this.setScale(target);
   }
 
+  async fitContentWidth(): Promise<void> {
+    const doc = this.doc;
+    if (!doc || !this.views[0]) return;
+    const page = await doc.getPage(1);
+    const text = await page.getTextContent();
+    let left = Infinity;
+    let right = -Infinity;
+    for (const item of text.items) {
+      if (!("transform" in item) || !item.str.trim()) continue;
+      const x = item.transform[4];
+      left = Math.min(left, x);
+      right = Math.max(right, x + item.width);
+    }
+    const [viewLeft, , viewRight] = page.view;
+    if (!Number.isFinite(left) || right - left > (viewRight - viewLeft) * 0.95) {
+      await this.fitWidth(); // no text, or text already spans the sheet
+      return;
+    }
+    const target = contentFitScale(
+      containerContentWidth(this.container),
+      left - viewLeft,
+      right - viewLeft,
+    );
+    if (!(target > 0) || !Number.isFinite(target)) return;
+    await this.setScale(target);
+    // The text block, not the sheet's left margin, starts at the pane's edge.
+    const wrap = this.views[0]?.wrap;
+    if (!wrap) return;
+    const sheetLeft =
+      wrap.getBoundingClientRect().left -
+      this.container.getBoundingClientRect().left +
+      this.container.scrollLeft;
+    this.container.scrollLeft = Math.max(
+      0,
+      sheetLeft + (left - viewLeft) * target - 8,
+    );
+  }
+
   scrollToPage(page: number): void {
     const view = this.views[page - 1];
     view?.wrap.scrollIntoView({ block: "start" });
@@ -238,9 +339,18 @@ class PdfViewer implements PdfViewerApi {
     wrap.style.height = `${viewport.height}px`;
     wrap.style.margin = "0 auto";
 
+    // Rendered at the device pixel ratio, displayed at the viewport's CSS size.
     const page = document.createElement("canvas");
-    page.width = viewport.width;
-    page.height = viewport.height;
+    const backing = canvasBackingSize(
+      viewport.width,
+      viewport.height,
+      typeof window === "undefined" ? 1 : window.devicePixelRatio,
+    );
+    page.width = backing.width;
+    page.height = backing.height;
+    page.style.display = "block";
+    page.style.width = `${viewport.width}px`;
+    page.style.height = `${viewport.height}px`;
 
     const overlay = document.createElement("canvas");
     overlay.width = viewport.width;
