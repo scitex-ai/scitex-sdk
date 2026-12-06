@@ -66,7 +66,8 @@ export interface PdfViewport {
 
 /** Public extension surface for one rendered page. Coordinates are PDF units,
  * bottom-left origin, before viewport rotation/crop/scale. Use these converters
- * rather than manually flipping page height. The element is replaced on zoom.
+ * rather than manually flipping page height. The page element stays in place
+ * across zoom; each render reports a fresh surface (new converters) for it.
  */
 export interface PdfPageSurface {
   element: HTMLElement;
@@ -80,6 +81,13 @@ export interface PdfPageSurface {
  * The consumer owns the feed and echoes marks back via `setMarks`.
  */
 export interface PdfViewerHooks {
+  /**
+   * A page's box is laid out (on load and after every zoom), before its
+   * raster exists: every page reports here at once, so page jumps, anchors
+   * and notes can reach a page that is not rendered yet.
+   */
+  onPageLayout?: (page: number, viewport: PdfViewport, surface: PdfPageSurface) => void;
+  /** A page's raster and text/link layers are on screen (pages render lazily). */
   onPageRender?: (page: number, viewport: PdfViewport, surface: PdfPageSurface) => void;
   onRegionSelect?: (region: PdfRect) => void;
   onPenInput?: (input: PenInput) => void;
@@ -108,6 +116,12 @@ export interface PdfViewerOptions {
   textLayer?: boolean;
   /** Safe external links and internal destination navigation. Default false. */
   linkLayer?: boolean;
+  /**
+   * Render every page up front (e.g. for printing or export). Default false:
+   * a page is rendered only while it is within half a viewport of the visible
+   * area, nearest first, and released when it scrolls away.
+   */
+  eager?: boolean;
 }
 
 /**
@@ -127,7 +141,7 @@ export interface PdfViewerApi {
    * `true` (Markup mode) re-enables the pen overlay. Default is enabled.
    */
   setInteractive(enabled: boolean): void;
-  /** Re-render all pages at `scale` (CSS px per PDF unit); preserves scroll + marks. */
+  /** Resize all pages to `scale` in place and re-render the visible ones; preserves scroll + marks. */
   setScale(scale: number): Promise<void>;
   /** Current render scale. */
   getScale(): number;
