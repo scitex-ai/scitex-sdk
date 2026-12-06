@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-07
+
 - `pdf-viewer` page work no longer stalls a scroll. A page's text layer is
   built detached and attached once: PDF.js measures every text run with
   `measureText`, and Chromium brought the whole document's style up to date
