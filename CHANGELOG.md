@@ -4,6 +4,15 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- `pdf-viewer` renders pages lazily: every page gets a sized mount at once
+  (new `onPageLayout` hook), but rasters and text/link layers are drawn only
+  for pages within half a viewport of the visible area, nearest first, and
+  released when they scroll away. `setScale`/`fitWidth` resize the mounts in
+  place instead of emptying the container, so the reading position survives.
+  `eager: true` keeps the old render-everything behaviour. Measured on a
+  16-page paper in the hub, rendering every page and text layer up front was
+  the viewer-side cause of a reader that could not scroll.
+
 ## [0.5.6] - 2026-12-04
 
 - `scitex_sdk.host.store_access(request, project_id)` refuses a non-`str`

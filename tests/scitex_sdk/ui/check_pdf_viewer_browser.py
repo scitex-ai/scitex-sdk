@@ -95,10 +95,11 @@ return {back,selected:getSelection().toString(),rotationWidth:renders[0].width,r
         assert all(value > 0 for value in proof["textRect"]), proof
         page.locator("[data-stx-pdf-layer=links] a").click()
         page.wait_for_function('document.querySelector("#viewer").scrollTop>0')
-        old = page.evaluate_handle("window.surfaces[0].element")
+        rendered = page.evaluate("window.renders.length")
         page.evaluate("window.viewer.setScale(2)")
-        assert old.evaluate("(element)=>!element.isConnected")
-        assert page.locator("[data-stx-pdf-layer=text]").count() == 2
+        # Pages stay in place across a zoom; the visible ones re-render (fresh surfaces).
+        assert page.evaluate("window.renders.length") > rendered
+        assert page.locator("[data-stx-pdf-layer=text]").count() >= 1
         page.evaluate("window.viewer.destroy()")
         assert (
             page.locator("#viewer").evaluate("(element)=>element.childElementCount")
@@ -111,7 +112,7 @@ return {back,selected:getSelection().toString(),rotationWidth:renders[0].width,r
                     "rendered_pages": 2,
                     "crop_rotation_roundtrip": proof,
                     "internal_link_navigated": True,
-                    "scale_replaced_surfaces": True,
+                    "scale_rerendered_surfaces": True,
                     "destroy_removed_layers": True,
                     "page_errors": errors,
                 }
