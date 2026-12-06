@@ -49,7 +49,12 @@ const html = `<!doctype html><div id="viewer" style="width:700px;height:480px;ov
 <script type="module">
 import {createPdfViewer} from '/viewer.js';
 import * as pdfjs from '/pdf.mjs';
-window.layouts = 0; window.renders = [];
+window.layouts = 0; window.renders = []; window.textAtInsert = [];
+new MutationObserver((records) => {
+  for (const record of records) for (const node of record.addedNodes) {
+    if (node.dataset?.stxPdfLayer === 'text') window.textAtInsert.push(node.querySelectorAll('span').length);
+  }
+}).observe(document.querySelector('#viewer'), {childList: true, subtree: true});
 window.viewer = createPdfViewer({container: document.querySelector('#viewer'), pdfjs,
   workerSrc: '/pdf.worker.mjs', textLayer: true, linkLayer: true, scale: 1,
   hooks: {onPageLayout: () => { window.layouts++; }, onPageRender: (page) => window.renders.push(page)}});
@@ -99,6 +104,19 @@ test("only pages near the visible area are rendered, and released when left", as
     boxes: 12, layouts: 12, renderedAtLoad: true, firstHasText: true,
     lastRendered: true, firstReleased: true, renderedAtEnd: true,
   });
+});
+
+test("a page's text layer joins the document whole, never run by run", async ({ page }) => {
+  // Arrange + Act: load (the first page renders with its text layer).
+  await mount(page);
+  await page.waitForFunction(() => document.querySelector("#viewer .stx-pdf-page [data-stx-pdf-layer=text]") !== null);
+  const result = await page.evaluate(() => ({
+    atInsert: (window as unknown as { textAtInsert: number[] }).textAtInsert[0],
+    now: document.querySelector("#viewer .stx-pdf-page [data-stx-pdf-layer=text]")!.querySelectorAll("span").length,
+  }));
+  // Assert: all 21 runs of page 1 were already inside the layer when it was
+  // attached, so building it cost the live document one style pass, not 21.
+  expect({ ...result, whole: result.atInsert === result.now }).toEqual({ atInsert: 21, now: 21, whole: true });
 });
 
 test("a zoom resizes pages in place and keeps the reading position", async ({ page }) => {

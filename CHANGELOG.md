@@ -4,6 +4,20 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- `pdf-viewer` page work no longer stalls a scroll. A page's text layer is
+  built detached and attached once: PDF.js measures every text run with
+  `measureText`, and Chromium brought the whole document's style up to date
+  before each measurement while the runs were being appended to the live
+  page, so a ~700-run page cost ~700 style recalculations (0.4-0.7 s per page
+  in single tasks on a 4x-throttled phone; now ~30 ms of measurement). The
+  runs reach PDF.js in batches of 48 with a yield between them, and a scroll
+  holds the remaining batches, and the next raster chunk of a page caught
+  mid-render (`onContinue`), until it rests. Measured on a 16-page paper:
+  main-thread time after a jump 3.6 s -> 1.8 s, longest task 677 ms -> 175 ms.
+- `pdf-viewer` creates a page's pen overlay canvas only once pen input
+  (`setInteractive(true)`) or a mark on that page needs it; read-only viewers
+  no longer carry an empty page-sized canvas per page.
+
 ## [0.5.7] - 2026-12-07
 
 - `pdf-viewer` renders pages lazily, so a long paper scrolls smoothly. Every

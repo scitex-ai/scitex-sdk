@@ -122,6 +122,11 @@ function drawArrow(ctx, x0, y0, x1, y1) {
 }
 
 // ts/app/pdf-viewer/near-pages.ts
+function cancelled() {
+  const error = new Error("page no longer wanted");
+  error.name = "RenderingCancelledException";
+  return error;
+}
 var NearPages = class {
   constructor(root, margin, onChange) {
     this.root = root;
@@ -173,6 +178,26 @@ var NearPages = class {
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
+  /** True while a scroll happened within the last `quiet` ms. */
+  scrolling(quiet = 120) {
+    return performance.now() - this.lastScroll < quiet;
+  }
+  /**
+   * PDF.js draws a page in ~15 ms chunks, one per frame. While a scroll runs,
+   * hold the next chunk until it rests, so a page caught mid-render never
+   * costs the scroll its frames.
+   */
+  holdDuringScroll(task) {
+    task.onContinue = (proceed) => {
+      if (this.scrolling()) void this.rest().then(proceed);
+      else proceed();
+    };
+  }
+  /** Yield one task, then wait for any scroll to rest. */
+  async slice() {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await this.rest();
+  }
   disconnect() {
     this.observer?.disconnect();
     this.observer = null;
@@ -181,7 +206,35 @@ var NearPages = class {
   }
 };
 
+// ts/app/pdf-viewer/pen-input.ts
+function localPoint(box, clientX, clientY) {
+  const rect = box.wrap.getBoundingClientRect();
+  return {
+    cx: (clientX - rect.left) / rect.width * box.viewport.width,
+    cy: (clientY - rect.top) / rect.height * box.viewport.height
+  };
+}
+function pointerToPdf(box, e) {
+  const { cx, cy } = localPoint(box, e.clientX, e.clientY);
+  const [x, y] = box.viewport.convertToPdfPoint(cx, cy);
+  return e.pressure ? { x, y, pressure: e.pressure } : { x, y };
+}
+
 // ts/app/pdf-viewer/page-layers.ts
+var TEXT_BATCH = 48;
+var nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+function pacedTextContent(content, pause) {
+  let next = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      if (next > 0) await pause();
+      const items = content.items.slice(next, next + TEXT_BATCH);
+      next += TEXT_BATCH;
+      controller.enqueue({ ...content, items });
+      if (next >= content.items.length) controller.close();
+    }
+  }, { highWaterMark: 0 });
+}
 async function renderPageLayers(options) {
   const { page, doc, viewport, element } = options;
   const owned = [];
@@ -203,22 +256,28 @@ async function renderPageLayers(options) {
       zIndex: "1"
     });
     layer.style.setProperty("--scale-factor", String(viewport.scale));
-    element.append(layer);
-    owned.push(layer);
-    const task = new TextLayer({ textContentSource: await page.getTextContent(), container: layer, viewport });
+    const content = await page.getTextContent();
+    const task = new TextLayer({
+      textContentSource: pacedTextContent(content, options.pause ?? nextTask),
+      container: layer,
+      viewport
+    });
     cancelText = () => task.cancel();
     await task.render();
     for (const span of layer.querySelectorAll("span, br")) {
       Object.assign(span.style, { position: "absolute", whiteSpace: "pre", color: "transparent", cursor: "text", transformOrigin: "0 0" });
     }
+    element.append(layer);
+    owned.push(layer);
   }
   if (options.links) {
     const layer = document.createElement("div");
     layer.dataset.stxPdfLayer = "links";
     Object.assign(layer.style, { position: "absolute", inset: "0", pointerEvents: "none", zIndex: "2" });
+    const annotations = await page.getAnnotations({ intent: "display" });
     element.append(layer);
     owned.push(layer);
-    for (const annotation of await page.getAnnotations({ intent: "display" })) {
+    for (const annotation of annotations) {
       if (annotation.subtype !== "Link" || !Array.isArray(annotation.rect)) continue;
       const [x0, y0, x1, y1] = viewport.convertToViewportRectangle(annotation.rect);
       const link = document.createElement("a");
@@ -434,6 +493,7 @@ var PdfViewer = class {
         viewport,
         transform: backing.ratio !== 1 ? [backing.ratio, 0, 0, backing.ratio, 0, 0] : void 0
       });
+      this.nearPages?.holdDuringScroll(view.task);
       try {
         await view.task.promise;
       } finally {
@@ -456,7 +516,11 @@ var PdfViewer = class {
         TextLayer: this.loadedRuntime.TextLayer,
         text: this.textLayer,
         links: this.linkLayer,
-        navigate: (target) => this.scrollToPage(target)
+        navigate: (target) => this.scrollToPage(target),
+        pause: async () => {
+          await this.nearPages?.slice();
+          if (!this.current(view, scale)) throw cancelled();
+        }
       });
       if (!this.current(view, scale)) {
         cleanup();
@@ -472,7 +536,9 @@ var PdfViewer = class {
   current(view, scale) {
     return !this.destroyed && this.views[view.pageNum - 1] === view && this.scale === scale && (this.eager || Boolean(this.nearPages?.near.has(view.pageNum)));
   }
+  /** The pen overlay (a page-sized canvas) exists only once pen input or a mark on the page needs it. */
   ensureOverlay(view) {
+    if (!view.page || !view.overlay && !this.interactive && !this.marks.some((mark) => mark.page === view.pageNum)) return;
     const overlay = view.overlay ?? document.createElement("canvas");
     overlay.width = view.viewport.width;
     overlay.height = view.viewport.height;
@@ -549,20 +615,13 @@ var PdfViewer = class {
     this.views[page - 1]?.wrap.scrollIntoView({ block: "start" });
   }
   // ---- coordinate helpers -------------------------------------------------
-  localPoint(view, clientX, clientY) {
-    const rect = view.wrap.getBoundingClientRect();
-    return {
-      cx: (clientX - rect.left) / rect.width * view.viewport.width,
-      cy: (clientY - rect.top) / rect.height * view.viewport.height
-    };
-  }
   getCoords(clientX, clientY) {
     const view = this.views.find((candidate) => {
       const rect = candidate.wrap.getBoundingClientRect();
       return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
     });
     if (!view) return null;
-    const { cx, cy } = this.localPoint(view, clientX, clientY);
+    const { cx, cy } = localPoint(view, clientX, clientY);
     const [pdfX, pdfY] = view.viewport.convertToPdfPoint(cx, cy);
     return { page: view.pageNum, pdfX, pdfY };
   }
@@ -574,19 +633,14 @@ var PdfViewer = class {
     overlay.addEventListener("pointerup", () => this.onUp(view));
     overlay.addEventListener("pointercancel", () => this.draw = null);
   }
-  toPdf(view, e) {
-    const { cx, cy } = this.localPoint(view, e.clientX, e.clientY);
-    const [x, y] = view.viewport.convertToPdfPoint(cx, cy);
-    return e.pressure ? { x, y, pressure: e.pressure } : { x, y };
-  }
   onDown(view, e) {
     if (!this.interactive) return;
     view.overlay?.setPointerCapture(e.pointerId);
-    this.draw = { view, tool: this.tool, points: [this.toPdf(view, e)] };
+    this.draw = { view, tool: this.tool, points: [pointerToPdf(view, e)] };
   }
   onMove(view, e) {
     if (!this.draw || this.draw.view !== view) return;
-    const pt = this.toPdf(view, e);
+    const pt = pointerToPdf(view, e);
     if (this.draw.tool === "freehand") this.draw.points.push(pt);
     else this.draw.points[1] = pt;
     this.repaintView(view);
@@ -610,12 +664,14 @@ var PdfViewer = class {
     if (!enabled) this.draw = null;
     for (const view of this.views) {
       if (view.overlay) view.overlay.style.pointerEvents = enabled ? "auto" : "none";
+      else this.ensureOverlay(view);
     }
     this.repaint();
   }
   setMarks(marks) {
     this.marks = marks.map((m) => ({ ...m }));
     this.hooks.onMarksChange?.(this.getMarks());
+    for (const view of this.views) if (!view.overlay) this.ensureOverlay(view);
     this.repaint();
   }
   getMarks() {

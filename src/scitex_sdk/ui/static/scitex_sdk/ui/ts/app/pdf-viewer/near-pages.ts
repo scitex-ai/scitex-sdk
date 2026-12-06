@@ -4,8 +4,19 @@
  * A page is "near" while its box is within `margin` viewports of the visible
  * area (IntersectionObserver). `rest()` resolves once the reader has stopped
  * scrolling for a moment, so a fling through the document renders nothing on
- * the way and the scroll keeps the main thread.
+ * the way and the scroll keeps the main thread. `slice()` sits between slices
+ * of one page's work (raster chunks, text-layer batches): it gives the main
+ * thread back for a task and holds the rest of the work while a scroll runs.
  */
+import type { RenderTask } from "pdfjs-dist";
+
+/** The error a page's work ends with once the page is no longer wanted (the pump ignores it). */
+export function cancelled(): Error {
+  const error = new Error("page no longer wanted");
+  error.name = "RenderingCancelledException";
+  return error;
+}
+
 export class NearPages {
   readonly near = new Set<number>();
   private observer: IntersectionObserver | null = null;
@@ -60,6 +71,29 @@ export class NearPages {
       wait = quiet - (performance.now() - this.lastScroll)) {
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
+  }
+
+  /** True while a scroll happened within the last `quiet` ms. */
+  scrolling(quiet = 120): boolean {
+    return performance.now() - this.lastScroll < quiet;
+  }
+
+  /**
+   * PDF.js draws a page in ~15 ms chunks, one per frame. While a scroll runs,
+   * hold the next chunk until it rests, so a page caught mid-render never
+   * costs the scroll its frames.
+   */
+  holdDuringScroll(task: Pick<RenderTask, "onContinue">): void {
+    task.onContinue = (proceed: () => void) => {
+      if (this.scrolling()) void this.rest().then(proceed);
+      else proceed();
+    };
+  }
+
+  /** Yield one task, then wait for any scroll to rest. */
+  async slice(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await this.rest();
   }
 
   disconnect(): void {
