@@ -171,6 +171,19 @@ def validate_manifest(app_dir: str | Path) -> list[str]:
         except _JailContractError as exc:
             errors.append(f"manifest.json {exc}")
 
+    # 'actions' is OPTIONAL (absent -> the app's pages list only the
+    # operations of the API package named like the app) but CLOSED when
+    # present: each action's 'operation' ties a page to the API catalogue
+    # (scitex_sdk.app.api_catalog), so a typo'd id must fail loud here, not
+    # as an operation silently missing from the page's API list.
+    if "actions" in data:
+        from ...api_catalog import normalize_actions
+
+        try:
+            normalize_actions(data["actions"])
+        except ValueError as exc:
+            errors.append(f"manifest.json {exc}")
+
     # The 'name' suffix convention is ADVISORY and lives in
     # validate_manifest_advisory(), not here. See that function for why.
 

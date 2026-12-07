@@ -159,3 +159,30 @@ Ambiguous regions are not guessed; document auto-mount keeps direct-child rules.
 Do not patch individual leaf DOM selectors or assume an old bundled frontend
 contains a newly installed SDK feature. Rebuild through the host's normal asset
 pipeline and record the exact SDK/leaf inputs and output hashes.
+
+## API catalogue, page association and calling by id
+
+`scitex_sdk.app.api_catalog` derives the catalogue of what a host serves
+(schema `scitex.api-catalog/1`, additive within the major):
+`build_catalog([(distribution, plugin), ...], base_url=...)` gives, per
+package, every operation with method, path, auth (public / scope /
+project-scoped / Idempotency-Key), parameters (`in`: path, query or body) and
+copyable examples for curl, Python, CLI and MCP. Nothing is hand-written: an
+entry is read from its `ApiOperation`.
+
+Which operations belong to an app's pages is one rule, `page_operations`:
+the app manifest's `actions[].operation` ids first (ids the host does not
+serve are skipped), then every operation of the API package named like the
+app (`/apps/stats/` lists `/api/v1/stats/...`). The manifest validator checks
+`actions` (kebab-case unique `id`, `title`, optional `description`,
+`operation` = `package.resource.verb`, `next`).
+
+Any operation is callable by id, because the grammar fixes method and path:
+
+    from scitex_sdk.app.api_client import ApiClient
+    ApiClient("https://scitex.ai").call("hub.projects.list", limit=5)
+
+    scitex-sdk api call hub.projects.list -p limit=5
+
+Both read the key from `$SCITEX_API_KEY` (or `$SCITEX_API_TOKEN`) and the
+host from `$SCITEX_API_URL`; a write carries a fresh `Idempotency-Key`.

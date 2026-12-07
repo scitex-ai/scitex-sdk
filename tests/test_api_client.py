@@ -1,0 +1,228 @@
+"""``ApiClient`` and ``scitex-sdk api call``: any operation by its id."""
+
+from __future__ import annotations
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
+from click.testing import CliRunner
+
+from scitex_sdk.app.api_client import ApiCallError, ApiClient, request_for
+
+
+@pytest.mark.parametrize(
+    "oid, params, expected",
+    [
+        (
+            "hub.projects.list",
+            {"limit": 5},
+            ("GET", "/api/v1/hub/projects", {"limit": 5}, None),
+        ),
+        (
+            "hub.projects.get",
+            {"project_id": "a/b"},
+            ("GET", "/api/v1/hub/projects/a%2Fb", {}, None),
+        ),
+        (
+            "hub.projects.create",
+            {"name": "x"},
+            ("POST", "/api/v1/hub/projects", {}, {"name": "x"}),
+        ),
+        (
+            "hub.projects.update",
+            {"project_id": "p", "visibility": "public"},
+            ("PATCH", "/api/v1/hub/projects/p", {}, {"visibility": "public"}),
+        ),
+        (
+            "hub.projects.delete",
+            {"project_id": "p"},
+            ("DELETE", "/api/v1/hub/projects/p", {}, {}),
+        ),
+        (
+            "hub.projects.export",
+            {"project_id": "p"},
+            ("POST", "/api/v1/hub/projects/p/export", {}, {}),
+        ),
+        (
+            "stats.tests.run",
+            {"data": [1]},
+            ("POST", "/api/v1/stats/tests/run", {}, {"data": [1]}),
+        ),
+        (
+            "cache.cache-entries.get",
+            {"cache_entry_id": "k"},
+            ("GET", "/api/v1/cache/cache-entries/k", {}, None),
+        ),
+    ],
+)
+def test_request_for_derives_method_and_path_from_the_grammar(oid, params, expected):
+    # Arrange
+    inputs = dict(params)
+    # Act
+    request = request_for(oid, inputs)
+    # Assert
+    assert request == expected
+
+
+def test_request_for_refuses_an_id_that_is_not_three_parts():
+    # Arrange
+    oid = "hub.projects"
+    # Act
+    call = lambda: request_for(oid)  # noqa: E731
+    # Assert
+    with pytest.raises(ValueError, match="package.resource.verb"):
+        call()
+
+
+def test_request_for_refuses_an_item_operation_without_its_id():
+    # Arrange
+    oid = "hub.projects.get"
+    # Act
+    call = lambda: request_for(oid, {})  # noqa: E731
+    # Assert
+    with pytest.raises(ValueError, match="project_id"):
+        call()
+
+
+class _Recorder(BaseHTTPRequestHandler):
+    seen: list = []
+
+    def _answer(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length).decode() if length else ""
+        self.seen.append((self.command, self.path, dict(self.headers), body))
+        if "/missing" in self.path:
+            status, payload = 404, {"status": 404, "code": "notes.not_found"}
+        else:
+            status, payload = 200, {"data": {"ok": True}}
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(payload).encode())
+
+    do_GET = do_POST = do_PATCH = do_DELETE = _answer
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture()
+def server():
+    _Recorder.seen = []
+    httpd = HTTPServer(("127.0.0.1", 0), _Recorder)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{httpd.server_port}"
+    httpd.shutdown()
+
+
+def test_client_get_sends_inputs_as_query(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("notes.notes.list", q="a")
+    # Assert
+    assert _Recorder.seen[0][:2] == ("GET", "/api/v1/notes/notes?q=a")
+
+
+def test_client_sends_the_key_as_a_bearer(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("notes.notes.list")
+    # Assert
+    assert _Recorder.seen[0][2]["Authorization"] == "Bearer k123"
+
+
+def test_client_write_sends_a_json_body(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("notes.notes.create", project="o/s", title="t")
+    # Assert
+    assert json.loads(_Recorder.seen[0][3]) == {"project": "o/s", "title": "t"}
+
+
+def test_client_write_sends_an_idempotency_key(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("notes.notes.create", title="t")
+    # Assert
+    assert _Recorder.seen[0][2].get("Idempotency-Key")
+
+
+def test_client_returns_the_decoded_answer(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    answer = api.call("notes.notes.list")
+    # Assert
+    assert answer == {"data": {"ok": True}}
+
+
+def test_client_raises_the_problem_code_of_an_error(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    call = lambda: api.call("notes.missing.get", missing_id="x")  # noqa: E731
+    # Assert
+    with pytest.raises(ApiCallError, match="notes.not_found"):
+        call()
+
+
+@pytest.fixture()
+def key_in_env():
+    import os
+
+    previous = os.environ.get("SCITEX_API_KEY")
+    os.environ["SCITEX_API_KEY"] = "from-env"
+    yield
+    if previous is None:
+        os.environ.pop("SCITEX_API_KEY", None)
+    else:
+        os.environ["SCITEX_API_KEY"] = previous
+
+
+def test_client_reads_the_key_from_the_environment(key_in_env):
+    # Arrange
+    expected = "from-env"
+    # Act
+    api = ApiClient("https://example.org")
+    # Assert
+    assert api.api_key == expected
+
+
+def test_cli_call_prints_the_answer_as_json(server):
+    # Arrange
+    from scitex_sdk.app.api_inventory import sdk_api_group
+
+    args = ["call", "notes.notes.list", "-p", "limit=2", "--base-url", server]
+    # Act
+    result = CliRunner().invoke(sdk_api_group(), args, env={"SCITEX_API_KEY": "k"})
+    # Assert
+    assert json.loads(result.output) == {"data": {"ok": True}}
+
+
+def test_cli_call_parses_json_param_values(server):
+    # Arrange
+    from scitex_sdk.app.api_inventory import sdk_api_group
+
+    args = ["call", "notes.notes.list", "-p", "limit=2", "--base-url", server]
+    # Act
+    CliRunner().invoke(sdk_api_group(), args, env={"SCITEX_API_KEY": "k"})
+    # Assert
+    assert _Recorder.seen[-1][1] == "/api/v1/notes/notes?limit=2"
+
+
+def test_cli_call_refuses_a_param_without_equals():
+    # Arrange
+    from scitex_sdk.app.api_inventory import sdk_api_group
+
+    args = ["call", "notes.notes.list", "-p", "x"]
+    # Act
+    result = CliRunner().invoke(sdk_api_group(), args)
+    # Assert
+    assert result.exit_code != 0
