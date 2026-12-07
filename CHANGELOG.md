@@ -4,6 +4,18 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- `scitex_sdk.app.api_catalog`: the API catalogue of a host, derived from its
+  operations (schema `scitex.api-catalog/1`). Each entry carries method,
+  path, auth, parameters and copyable curl / Python / CLI / MCP examples.
+  `page_operations` is the one rule for which operations belong to an app's
+  pages: manifest `actions[].operation` first, then the API package named
+  like the app.
+- The manifest validator checks an optional `actions` list.
+- `ApiClient().call("<package.resource.verb>", ...)`
+  (`scitex_sdk.app.api_client`) and `scitex-sdk api call <operation_id>
+  -p key=value` call any operation of a host by id (stdlib only; key from
+  `$SCITEX_API_KEY`).
+
 ## [0.5.8] - 2026-12-07
 
 - `pdf-viewer` page work no longer stalls a scroll. A page's text layer is

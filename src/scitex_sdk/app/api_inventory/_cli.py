@@ -13,6 +13,7 @@ global aggregate is made of.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -200,13 +201,61 @@ def inventory_command(
     _emit(doc, fmt, None)
 
 
+def _param_value(text: str):
+    """``-p key=value``: a JSON value when it parses as one, else the string."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+@click.command("call")
+@click.argument("operation_id")
+@click.option(
+    "-p",
+    "--param",
+    "params",
+    multiple=True,
+    metavar="KEY=VALUE",
+    help="An input of the operation (repeatable). VALUE is JSON when it parses.",
+)
+@click.option(
+    "--base-url",
+    help="Host to call (default: $SCITEX_API_URL, else https://scitex.ai).",
+)
+def call_command(operation_id: str, params: tuple, base_url: str | None) -> None:
+    """Call one operation of a host by its id, e.g. ``hub.projects.list``.
+
+    The key comes from $SCITEX_API_KEY. The answer is printed as JSON.
+    """
+    from ..api_client import ApiCallError, ApiClient
+
+    inputs = {}
+    for item in params:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            raise click.BadParameter(f"{item!r} is not KEY=VALUE", param_hint="-p")
+        inputs[key] = _param_value(value)
+    try:
+        answer = ApiClient(base_url).call(operation_id, **inputs)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
+    except ApiCallError as exc:
+        click.echo(json.dumps(exc.body, indent=2, ensure_ascii=False), err=True)
+        raise SystemExit(1) from exc
+    click.echo(json.dumps(answer, indent=2, ensure_ascii=False))
+
+
 def sdk_api_group():
-    """``scitex-sdk api``: the SDK's own ``list`` plus the global ``inventory``."""
+    """``scitex-sdk api``: the SDK's own ``list``, the global ``inventory``,
+    and ``call`` (any host operation by id)."""
     group = api_click_group("scitex-sdk")
     group.help = (
-        "API surface: list scitex-sdk's own, or inventory the whole ecosystem/host."
+        "API surface: list scitex-sdk's own, inventory the whole ecosystem/host, "
+        "or call a host operation by id."
     )
     group.add_command(inventory_command)
+    group.add_command(call_command)
     return group
 
 
