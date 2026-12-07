@@ -4,6 +4,19 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-07
+
+- `bindScopedZoom(surface, zoom, signal)` (`scitex_sdk/ui/js/utils/scoped-zoom.js`,
+  npm `@scitex/sdk/ui/scoped-zoom`): zoom the smallest region the user means,
+  never the page. Inside a registered region, Ctrl/Cmd `+ = - 0`, Ctrl+wheel
+  (and trackpad pinch) and a two-finger touch pinch call the region's handler
+  with `"in" | "out" | "reset"`; Escape with focus inside resets it. Keys go to
+  the innermost region under the pointer, else the focused one. Outside every
+  region nothing is intercepted. The region gets `touch-action: pan-x pan-y`
+  while registered (restored on abort). Contract:
+  `docs/ui/scoped-zoom-contract.md`; browser tests in
+  `tests/browser/scoped-zoom.spec.ts`.
+
 ## [0.5.12] - 2026-12-07
 
 - `scitex_sdk.host.download_link(request, project, paths, *, filename=None)`

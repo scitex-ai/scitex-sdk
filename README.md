@@ -70,7 +70,7 @@ flowchart LR
 <p align="center"><sub><b>Figure 1.</b> A leaf app owns its domain GUI and imports the SDK. The same app runs standalone or is mounted by a host, which grants project, storage and write capabilities.</sub></p>
 
 - **App contract** (`scitex_sdk.app`): manifests, scaffolding, validation, files backends, the standalone launcher and the Web API operation contract. See the [app developer guide](src/scitex_sdk/_docs/APP_DEVELOPER_GUIDE.md).
-- **UI shell** (`scitex_sdk.ui`): Django templates, static assets, translations and the `@scitex/sdk` npm package (`scitex_sdk.get_frontend_package_dir()`). Contracts: [app header](docs/ui/app-header-contract.md), [filter fields](docs/ui/filter-field-contract.md).
+- **UI shell** (`scitex_sdk.ui`): Django templates, static assets, translations and the `@scitex/sdk` npm package (`scitex_sdk.get_frontend_package_dir()`). Contracts: [app header](docs/ui/app-header-contract.md), [filter fields](docs/ui/filter-field-contract.md), [scoped zoom](docs/ui/scoped-zoom-contract.md).
 - **Host admission** stays with the host. Publishing or discovering a Web API descriptor does not enable an endpoint; see the [Web API contract](src/scitex_sdk/app/_skills/scitex-app/24_web-api-contract.md).
 
 The SDK replaces the archived [scitex-app](https://github.com/scitex-ai/scitex-app)

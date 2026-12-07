@@ -43,6 +43,12 @@ This file is the **rule list** — what NOT to do, and what to do instead.
    surface (also included by the shell bundle). Consumer-local colour
    rules fork theme behavior even when they reference tokens; UI-115
    catches these independently of UI-105's raw-colour check.
+6. **Zoom the smallest region**: a zoomable region (graph, figure, PDF
+   page list, diagram) registers with `bindScopedZoom(surface, zoom, signal)`
+   from `scitex_sdk/ui/js/utils/scoped-zoom.js` (`@scitex/sdk/ui/scoped-zoom`)
+   so Ctrl/Cmd `+ - 0`, Ctrl+wheel and two-finger pinch inside it zoom only
+   it, and Escape resets it; outside, the page zooms as usual. Don't write
+   per-app zoom key handlers. See `docs/ui/scoped-zoom-contract.md`.
 
 ---
 
