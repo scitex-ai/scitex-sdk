@@ -135,6 +135,18 @@ answers with a problem). **State** is the state on `develop` on 2026-11-28.
 | API-O001 | OpenAPI 3.1 is generated from the declarations (`ApiPlugin.openapi_fragment()`) and merged at `/api/v1/openapi.json`. `operationId` = `<package>.<resource>.<verb>`. | R | fragment and operationId shipped (0.5.0); merged document **new** |
 | API-O002 | The merged document validates (openapi-spec-validator) in the Hub's CI and in each leaf's CI. | C | **new** |
 
+### 1.13 Registration: provider and dispatcher — `API-P`
+
+Full text and checklists: `src/scitex_sdk/app/_skills/scitex-app/25_api-registration-rule.md`.
+
+| Id | Rule | Layer | State |
+|---|---|---|---|
+| API-P001 | A package provides its own operations through `scitex.apis`; the package slug is its app's name. | C | shipped (0.5.11) |
+| API-P002 | A page lists `page_operations(...)`; a manifest names only served operations (`unserved_operations == []`). | C | shipped (0.5.11) |
+| API-P003 | An API control appears only on a page with operations; every link lands on a non-empty docs entry. | C (host) | shipped (0.5.11) |
+| API-P004 | Docs URLs: `/docs/api/<dist>/[<operation_id>/]` beside `/docs/skills/<dist>/[<ns>/<name>/]`. | R (host) | shipped (0.5.11) |
+| API-P005 | The catalogue (`scitex.api-catalog/1`) is served as JSON; examples use the canonical public base URL. | R (host) | shipped (0.5.11) |
+
 ---
 
 ## 2. How a leaf author adds an endpoint

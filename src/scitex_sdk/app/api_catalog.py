@@ -44,6 +44,34 @@ DEFAULT_BASE_URL = "https://scitex.ai"
 KEY_ENV = "SCITEX_API_KEY"
 #: Interfaces every entry carries an example for, in display order.
 INTERFACES = ("curl", "python", "cli", "mcp")
+#: The language each example is written in (for highlighting and labels).
+EXAMPLE_LANGUAGES = {"curl": "bash", "python": "python", "cli": "bash", "mcp": "json"}
+#: Where a host documents APIs and skills: the same shape for both, keyed by
+#: the owning distribution (the provider), so one package's operations and
+#: its skills sit side by side:
+#:   /docs/api/<distribution>/[<operation_id>/]
+#:   /docs/skills/<distribution>/[<namespace>/<name>/]
+DOCS_API_ROOT = "/docs/api/"
+DOCS_SKILLS_ROOT = "/docs/skills/"
+
+
+def api_docs_path(distribution: str, operation_id: str = "") -> str:
+    """The docs page of a provider's API, or of one of its operations."""
+    from urllib.parse import quote
+
+    path = f"{DOCS_API_ROOT}{quote(distribution, safe='')}/"
+    return f"{path}{quote(operation_id, safe='')}/" if operation_id else path
+
+
+def skill_docs_path(distribution: str, namespace: str = "", name: str = "") -> str:
+    """The docs page of a provider's skills, or of one skill leaf."""
+    from urllib.parse import quote
+
+    path = f"{DOCS_SKILLS_ROOT}{quote(distribution, safe='')}/"
+    if namespace and name:
+        path += f"{quote(namespace, safe='')}/{quote(name, safe='')}/"
+    return path
+
 
 _OPERATION_ID_RE = re.compile(
     r"^[a-z][a-z0-9]*(-[a-z0-9]+)*\.[a-z][a-z0-9]*(-[a-z0-9]+)*"
@@ -215,6 +243,9 @@ def operation_entry(
         "params": _params(op),
         "mcp_tool": op.mcp_name,
         "examples": examples(op, base_url),
+        "docs_path": (
+            api_docs_path(distribution, op.operation_id) if distribution else None
+        ),
     }
 
 
@@ -232,6 +263,7 @@ def build_catalog(sources: Iterable, *, base_url: str = DEFAULT_BASE_URL) -> dic
                 "distribution": distribution or "",
                 "api_version": plugin.api_version,
                 "base_path": f"/{API_PREFIX}/{plugin.id}",
+                "docs_path": api_docs_path(distribution) if distribution else None,
                 "operations": [
                     operation_entry(op, base_url=base_url, distribution=distribution)
                     for op in operations(plugin)
@@ -244,6 +276,7 @@ def build_catalog(sources: Iterable, *, base_url: str = DEFAULT_BASE_URL) -> dic
         "base_url": base_url.rstrip("/"),
         "key_env": KEY_ENV,
         "interfaces": list(INTERFACES),
+        "example_languages": dict(EXAMPLE_LANGUAGES),
         "packages": packages,
     }
 
@@ -292,6 +325,16 @@ def declared_operations(actions: Sequence) -> list:
         for item in actions or ()
         if isinstance(item, Mapping) and item.get("operation")
     ]
+
+
+def unserved_operations(actions: Sequence, index: Mapping) -> list:
+    """The operation ids ``actions`` declares that ``index`` does not serve.
+
+    The registration rule's check (API-P002): an app's manifest may only
+    name operations its host actually serves, so a page never links to an
+    operation that does not exist.
+    """
+    return [oid for oid in declared_operations(actions) if oid not in index]
 
 
 def normalize_actions(value) -> list:
@@ -343,8 +386,12 @@ def normalize_actions(value) -> list:
 __all__ = [
     "CATALOG_SCHEMA",
     "DEFAULT_BASE_URL",
+    "DOCS_API_ROOT",
+    "DOCS_SKILLS_ROOT",
+    "EXAMPLE_LANGUAGES",
     "INTERFACES",
     "KEY_ENV",
+    "api_docs_path",
     "build_catalog",
     "declared_operations",
     "entries_by_id",
@@ -353,6 +400,8 @@ __all__ = [
     "normalize_actions",
     "operation_entry",
     "page_operations",
+    "skill_docs_path",
+    "unserved_operations",
 ]
 
 # EOF
