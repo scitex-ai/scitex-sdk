@@ -162,6 +162,9 @@ pipeline and record the exact SDK/leaf inputs and output hashes.
 
 ## API catalogue, page association and calling by id
 
+The registration rules (provider, dispatcher, docs URLs) are in
+[25_api-registration-rule.md](25_api-registration-rule.md).
+
 `scitex_sdk.app.api_catalog` derives the catalogue of what a host serves
 (schema `scitex.api-catalog/1`, additive within the major):
 `build_catalog([(distribution, plugin), ...], base_url=...)` gives, per

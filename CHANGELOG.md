@@ -4,6 +4,20 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.11] - 2026-12-07
+
+- The API registration rule (provider and dispatcher), written once:
+  `app/_skills/scitex-app/25_api-registration-rule.md`, rules API-P001..P005
+  in `docs/design/api-contract-v1/01-rules.md`. Each package provides its own
+  operations through `scitex.apis`; a host only aggregates them.
+- `api_docs_path(dist[, operation_id])` and `skill_docs_path(dist[, ns,
+  name])`: one docs URL shape for APIs and skills, keyed by the providing
+  distribution (`/docs/api/<dist>/...` beside `/docs/skills/<dist>/...`).
+  Catalogue entries and packages carry `docs_path`; the catalogue names each
+  example's language (`example_languages`).
+- `unserved_operations(actions, index)`: the manifest operations a host does
+  not serve (the check a host runs over every app).
+
 ## [0.5.10] - 2026-12-07
 
 - `ApiClient` (and `scitex-sdk api call`) sends `User-Agent: scitex-sdk/<version> python/<x.y>`. urllib's default `Python-urllib/3.x` is refused with a 403 by the edge firewall in front of scitex.ai before the request reaches the API, so every documented Python and CLI example failed there.

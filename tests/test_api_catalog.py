@@ -292,3 +292,61 @@ def test_manifest_validator_accepts_a_well_formed_action(tmp_path):
     errors = validate_manifest(app_dir)
     # Assert
     assert not any("actions" in e for e in errors)
+
+
+def test_api_docs_path_has_the_skills_shape():
+    # Arrange
+    from scitex_sdk.app.api_catalog import api_docs_path
+
+    # Act
+    paths = (
+        api_docs_path("scitex-notes"),
+        api_docs_path("scitex-notes", "notes.notes.get"),
+    )
+    # Assert
+    assert paths == (
+        "/docs/api/scitex-notes/",
+        "/docs/api/scitex-notes/notes.notes.get/",
+    )
+
+
+def test_skill_docs_path_names_namespace_and_leaf():
+    # Arrange
+    from scitex_sdk.app.api_catalog import skill_docs_path
+
+    # Act
+    path = skill_docs_path("scitex-notes", "scitex-notes", "01_install")
+    # Assert
+    assert path == "/docs/skills/scitex-notes/scitex-notes/01_install/"
+
+
+def test_entry_carries_its_docs_path(index):
+    # Arrange
+    entry = index["notes.notes.get"]
+    # Act
+    path = entry["docs_path"]
+    # Assert
+    assert path == "/docs/api/scitex-notes/notes.notes.get/"
+
+
+def test_catalog_names_the_language_of_each_example(catalog):
+    # Arrange
+    expected = {"curl": "bash", "python": "python", "cli": "bash", "mcp": "json"}
+    # Act
+    languages = catalog["example_languages"]
+    # Assert
+    assert languages == expected
+
+
+def test_unserved_operations_names_declared_ids_the_host_lacks(index):
+    # Arrange
+    from scitex_sdk.app.api_catalog import unserved_operations
+
+    actions = [
+        {"id": "a", "title": "A", "operation": "notes.notes.list"},
+        {"id": "b", "title": "B", "operation": "gone.things.list"},
+    ]
+    # Act
+    missing = unserved_operations(actions, index)
+    # Assert
+    assert missing == ["gone.things.list"]
