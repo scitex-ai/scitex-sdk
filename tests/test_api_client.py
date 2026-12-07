@@ -70,7 +70,7 @@ def test_request_for_refuses_an_id_that_is_not_three_parts():
     # Arrange
     oid = "hub.projects"
     # Act
-    call = lambda: request_for(oid)  # noqa: E731
+    call = lambda: request_for(oid)
     # Assert
     with pytest.raises(ValueError, match="package.resource.verb"):
         call()
@@ -80,7 +80,7 @@ def test_request_for_refuses_an_item_operation_without_its_id():
     # Arrange
     oid = "hub.projects.get"
     # Act
-    call = lambda: request_for(oid, {})  # noqa: E731
+    call = lambda: request_for(oid, {})
     # Assert
     with pytest.raises(ValueError, match="project_id"):
         call()
@@ -154,6 +154,15 @@ def test_client_write_sends_an_idempotency_key(server):
     assert _Recorder.seen[0][2].get("Idempotency-Key")
 
 
+def test_client_names_itself_in_the_user_agent(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("notes.notes.list")
+    # Assert
+    assert _Recorder.seen[0][2]["User-Agent"].startswith("scitex-sdk/")
+
+
 def test_client_returns_the_decoded_answer(server):
     # Arrange
     api = ApiClient(server, "k123")
@@ -167,7 +176,7 @@ def test_client_raises_the_problem_code_of_an_error(server):
     # Arrange
     api = ApiClient(server, "k123")
     # Act
-    call = lambda: api.call("notes.missing.get", missing_id="x")  # noqa: E731
+    call = lambda: api.call("notes.missing.get", missing_id="x")
     # Assert
     with pytest.raises(ApiCallError, match="notes.not_found"):
         call()

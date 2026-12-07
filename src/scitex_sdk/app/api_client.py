@@ -72,6 +72,15 @@ def request_for(operation_id: str, params: dict | None = None) -> tuple:
     return method, path, {}, inputs
 
 
+def user_agent() -> str:
+    """``scitex-sdk/<version> python/<x.y>``: who is calling, for the host."""
+    import platform
+
+    from scitex_sdk import __version__
+
+    return f"scitex-sdk/{__version__} python/{platform.python_version()}"
+
+
 def _query_value(value):
     return json.dumps(value) if isinstance(value, (bool, dict, list)) else value
 
@@ -105,7 +114,10 @@ class ApiClient:
         url = self.base_url + path
         if query:
             url += "?" + urlencode({k: _query_value(v) for k, v in query.items()})
-        headers = {"Accept": "application/json"}
+        # A named client: an edge firewall in front of a host (Cloudflare on
+        # scitex.ai) refuses urllib's default "Python-urllib/3.x" with a 403
+        # before the request reaches the API.
+        headers = {"Accept": "application/json", "User-Agent": user_agent()}
         if self.api_key:
             from .sdk._transport import require_secure_transport
 
@@ -130,6 +142,6 @@ class ApiClient:
         return json.loads(raw) if raw else None
 
 
-__all__ = ["ApiCallError", "ApiClient", "request_for"]
+__all__ = ["ApiCallError", "ApiClient", "request_for", "user_agent"]
 
 # EOF
