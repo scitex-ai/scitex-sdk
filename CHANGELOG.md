@@ -4,6 +4,10 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-12-07
+
+- `ApiClient` (and `scitex-sdk api call`) sends `User-Agent: scitex-sdk/<version> python/<x.y>`. urllib's default `Python-urllib/3.x` is refused with a 403 by the edge firewall in front of scitex.ai before the request reaches the API, so every documented Python and CLI example failed there.
+
 ## [0.5.9] - 2026-12-07
 
 - `scitex_sdk.app.api_catalog`: the API catalogue of a host, derived from its
