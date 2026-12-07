@@ -4,6 +4,18 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-12-07
+
+- `scitex_sdk.host.download_link(request, project, paths, *, filename=None)`
+  and `DownloadLink(url, expires_at)`: a host capability for an API operation
+  that hands out file bytes. One path is one file; a list is one zip named
+  `filename`. The SDK refuses (403) a path outside the project, reached
+  through a link, or not a regular file before the host is asked; the host's
+  provider (`SCITEX_DOWNLOAD_LINKS`) signs a short-lived link and streams the
+  bytes with their content type and an attachment `Content-Disposition`, so
+  the operation stays JSON and an MCP tool (decision "Files"). A link off the
+  host or over plain http is refused.
+
 ## [0.5.11] - 2026-12-07
 
 - The API registration rule (provider and dispatcher), written once:

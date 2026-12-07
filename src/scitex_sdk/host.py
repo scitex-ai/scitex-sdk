@@ -257,14 +257,121 @@ def require_storage_write(
         raise CapabilityUnavailable("Storage gate is unavailable") from exc
 
 
+@dataclass(frozen=True)
+class DownloadLink:
+    """A short-lived link the host serves file bytes from.
+
+    ``url`` is an absolute ``https://`` URL or a path on the host (``/...``);
+    the link itself is the credential, so it is handed only to the caller who
+    asked for it. ``expires_at`` is an RFC 3339 time, or ``None`` when the
+    host does not say.
+    """
+
+    url: str
+    expires_at: str | None = None
+
+
+_ARCHIVE_NAME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+)
+
+
+def _checked_member(project: ProjectAccess, relative: str) -> str:
+    """``relative`` as a clean project-relative POSIX path to a regular file.
+
+    Refused (:class:`AccessError` 403): absolute paths, ``..``, any link on
+    the way, anything resolving outside the project, and anything that is not
+    a regular file.
+    """
+    from pathlib import PurePosixPath
+
+    if not isinstance(relative, str) or not relative.strip():
+        raise AccessError("A file path is required", 403)
+    pure = PurePosixPath(relative)
+    if pure.is_absolute() or any(part in ("", "..") for part in pure.parts):
+        raise AccessError("File must be inside this project", 403)
+    root = project.root.resolve()
+    cursor = root
+    for part in pure.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise AccessError("File must not be reached through a link", 403)
+    target = project.path(pure.as_posix())
+    if not target.is_file():
+        raise AccessError("Only regular files can be downloaded", 403)
+    return target.relative_to(root).as_posix()
+
+
+def download_link(
+    request,
+    project: ProjectAccess,
+    paths: str | Sequence[str],
+    *,
+    filename: str | None = None,
+) -> DownloadLink:
+    """A short-lived link to files of an AUTHORIZED project, from the host.
+
+    One path: the host serves that file. A sequence: the host serves one zip
+    archive named ``filename`` (required, a plain ``*.zip`` name) holding
+    those files under their project-relative names. Every path must be a
+    regular file inside the project reached without a link; anything else is
+    an :class:`AccessError` 403 before the host is asked.
+
+    The host's provider (setting ``SCITEX_DOWNLOAD_LINKS``) answers
+    ``download_link(project_id, paths, request, filename=...)`` with a
+    :class:`DownloadLink`; it signs the link and re-checks access when the
+    link is used. The host streams the bytes with their content type and an
+    attachment ``Content-Disposition``, outside the API worker. Without a
+    provider this raises :class:`CapabilityUnavailable`.
+    """
+    if not isinstance(project, ProjectAccess):
+        raise TypeError("download_link needs the ProjectAccess from project_access")
+    archive = not isinstance(paths, str)
+    members = [paths] if not archive else list(paths)
+    if not members:
+        raise AccessError("At least one file is required", 403)
+    clean = tuple(_checked_member(project, member) for member in members)
+    if archive:
+        if (
+            not isinstance(filename, str)
+            or not filename.endswith(".zip")
+            or filename.startswith(".")
+            or not set(filename) <= _ARCHIVE_NAME_CHARS
+        ):
+            raise ValueError("an archive needs a plain *.zip filename")
+        if len(set(clean)) != len(clean):
+            raise ValueError("an archive lists each file once")
+    provider = _provider("SCITEX_DOWNLOAD_LINKS")
+    try:
+        link = provider.download_link(
+            project.id,
+            clean if archive else clean[0],
+            request,
+            filename=filename if archive else None,
+        )
+    except (AccessError, CapabilityUnavailable):
+        raise
+    except Exception as exc:
+        raise CapabilityUnavailable("Download links are unavailable") from exc
+    if not isinstance(link, DownloadLink) or not isinstance(link.url, str):
+        raise CapabilityUnavailable("Download link is invalid")
+    if not (link.url.startswith("https://") or link.url.startswith("/")):
+        raise CapabilityUnavailable("Download link is invalid")
+    if link.url.startswith("//"):
+        raise CapabilityUnavailable("Download link is invalid")
+    return link
+
+
 __all__ = [
     "AccessError",
     "CapabilityUnavailable",
+    "DownloadLink",
     "ProjectAccess",
     "StorageBudget",
     "StorageRefused",
     "StoreAccess",
     "authenticated_user",
+    "download_link",
     "project_access",
     "require_storage_write",
     "storage_budget",
