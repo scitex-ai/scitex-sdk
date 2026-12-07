@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-12-07
+
 - `scitex_sdk.app.api_catalog`: the API catalogue of a host, derived from its
   operations (schema `scitex.api-catalog/1`). Each entry carries method,
   path, auth, parameters and copyable curl / Python / CLI / MCP examples.
