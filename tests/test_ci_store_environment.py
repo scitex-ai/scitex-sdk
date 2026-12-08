@@ -9,6 +9,12 @@ import sys
 
 GUARD = Path(__file__).resolve().parents[1] / "scripts/ci-store-environment.py"
 
+#: Upper bound for each child process. It only stops a hung child from hanging
+#: the suite; it is not a performance check. These children start a fresh
+#: interpreter (and bash), which can take many seconds on a loaded shared runner,
+#: so the bound is deliberately generous.
+CHILD_DEADLINE_SECONDS = 300
+
 
 def test_child_startup_removes_hostile_selectors_before_imports():
     # Arrange
@@ -31,12 +37,12 @@ print(json.dumps({'root':str(root)}))
 """
     # Act
     baseline = subprocess.run([sys.executable, "-I", "-c", code], env=environment,
-                              capture_output=True, text=True, timeout=10)
+                              capture_output=True, text=True, timeout=CHILD_DEADLINE_SECONDS)
     if baseline.returncode == 0:
         raise AssertionError("unwrapped inherited environment must fail the same safety control")
     child = subprocess.run([sys.executable, "-I", "-S", str(GUARD), "--",
                             sys.executable, "-I", "-c", code], env=environment,
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, timeout=CHILD_DEADLINE_SECONDS)
     if child.returncode:
         raise AssertionError(child.stderr)
     root = Path(json.loads(child.stdout)["root"])
@@ -62,7 +68,7 @@ print(Path(os.environ['PGPASSFILE']).parent)
     child = subprocess.run([sys.executable, "-I", "-S", str(GUARD), "--",
                             sys.executable, "-I", "-c", code, str(database)],
                            env=dict(os.environ, PGSERVICE="hostile-service"),
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, timeout=CHILD_DEADLINE_SECONDS)
     if child.returncode:
         raise AssertionError(child.stderr)
     shutil.rmtree(Path(child.stdout.strip()))
@@ -91,7 +97,7 @@ def test_phase_preserves_child_failure_status():
     # Act
     child = subprocess.run([sys.executable, "-I", "-S", str(GUARD), "--",
                             sys.executable, "-I", "-c", "raise SystemExit(23)"],
-                           capture_output=True, timeout=10)
+                           capture_output=True, timeout=CHILD_DEADLINE_SECONDS)
     # Assert
     assert child.returncode == 23
 
@@ -117,7 +123,7 @@ print(root)
     child = subprocess.run([sys.executable, "-I", "-S", str(GUARD), "--",
                             sys.executable, "-I", "-c", code],
                            env=dict(os.environ, PGSERVICE="hostile-service"),
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, timeout=CHILD_DEADLINE_SECONDS)
     if child.returncode:
         raise AssertionError(child.stderr)
     shutil.rmtree(Path(child.stdout.strip()))
@@ -133,12 +139,12 @@ def test_actual_bash_phase_cannot_reintroduce_service_from_inherited_startup(tmp
     phase = 'test -z "${PGSERVICE+x}"; test -z "${BASH_ENV+x}"; printf "%s\\n" "$PGSYSCONFDIR"'
     # Act
     baseline = subprocess.run(["bash", "-euo", "pipefail", "-c", phase],
-                              env=environment, capture_output=True, timeout=5)
+                              env=environment, capture_output=True, timeout=CHILD_DEADLINE_SECONDS)
     if baseline.returncode == 0:
         raise AssertionError("the real unguarded shell must exhibit the startup-file bypass")
     child = subprocess.run([sys.executable, "-I", "-S", str(GUARD), "--",
                             "bash", "-euo", "pipefail", "-c", phase],
-                           env=environment, capture_output=True, text=True, timeout=5)
+                           env=environment, capture_output=True, text=True, timeout=CHILD_DEADLINE_SECONDS)
     if child.returncode:
         raise AssertionError(child.stderr)
     shutil.rmtree(Path(child.stdout.strip()))

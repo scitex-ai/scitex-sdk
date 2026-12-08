@@ -10,6 +10,42 @@ import scitex_logging as slogging
 
 log = slogging.getLogger(__name__)
 
+_TOKEN_HELP = (
+    "API token. Visible in shell history and process lists: prefer the "
+    "SCITEX_API_TOKEN environment variable or --token-file."
+)
+
+
+def _token_options(func):
+    """--token (env SCITEX_API_TOKEN) and --token-file for a command."""
+    func = click.option(
+        "--token-file",
+        type=click.Path(exists=True, dir_okay=False),
+        default=None,
+        help="Read the API token from this file (first line).",
+    )(func)
+    return click.option(
+        "--token", "-t", envvar="SCITEX_API_TOKEN", help=_TOKEN_HELP
+    )(func)
+
+
+def _resolve_token(token, token_file):
+    """The token from --token-file, else --token / SCITEX_API_TOKEN.
+
+    Warns when the token was typed on the command line, where shell history
+    and ``ps`` can see it.
+    """
+    if token_file:
+        with open(token_file, encoding="utf-8") as fh:
+            return fh.readline().strip()
+    ctx = click.get_current_context()
+    if token and ctx.get_parameter_source("token") == click.core.ParameterSource.COMMANDLINE:
+        log.warning(
+            "--token on the command line is visible in shell history and "
+            "process lists; prefer SCITEX_API_TOKEN or --token-file."
+        )
+    return token
+
 
 @click.group()
 def app():
@@ -146,7 +182,7 @@ def app_dev_install_deprecated(ctx):
     envvar="SCITEX_SERVER_URL",
     help="SciTeX Cloud server URL",
 )
-@click.option("--token", "-t", envvar="SCITEX_API_TOKEN", help="JWT access token")
+@_token_options
 @click.option("--owner", "-o", default=None, help="Gitea username (auto-detected)")
 @click.option("--repo", "-r", default=None, help="Gitea repo name (from manifest)")
 @click.option(
@@ -155,7 +191,7 @@ def app_dev_install_deprecated(ctx):
 @click.option(
     "-y", "--yes", is_flag=True, help="Suppress interactive confirmation (assume yes)."
 )
-def app_install_dev(app_dir, server, token, owner, repo, dry_run, yes):
+def app_install_dev(app_dir, server, token, token_file, owner, repo, dry_run, yes):
     """Dev-install an app on SciTeX Cloud server.
 
     Validates locally, then calls the dev install API.
@@ -172,8 +208,9 @@ def app_install_dev(app_dir, server, token, owner, repo, dry_run, yes):
             f"DRY RUN — would dev-install app at {Path(app_dir).resolve()} to {server}"
         )
         return
+    token = _resolve_token(token, token_file)
     if not token:
-        log.error("No API token. Set SCITEX_API_TOKEN or use --token.")
+        log.error("No API token. Set SCITEX_API_TOKEN or use --token-file.")
         raise SystemExit(1)
 
     from scitex_sdk.app.appmaker._dev_install import dev_install
@@ -207,8 +244,8 @@ def app_install_dev(app_dir, server, token, owner, repo, dry_run, yes):
     envvar="SCITEX_SERVER_URL",
     help="SciTeX Cloud server URL",
 )
-@click.option("--token", "-t", envvar="SCITEX_API_TOKEN", help="JWT access token")
-def app_submit(app_dir, server, token):
+@_token_options
+def app_submit(app_dir, server, token, token_file):
     """Submit an app for review and publication.
 
     Validates locally, then submits via the server API.
@@ -219,8 +256,9 @@ def app_submit(app_dir, server, token):
         scitex-sdk app submit .
         scitex-sdk app submit /path/to/my_app --server https://scitex.example.com
     """
+    token = _resolve_token(token, token_file)
     if not token:
-        log.error("No API token. Set SCITEX_API_TOKEN or use --token.")
+        log.error("No API token. Set SCITEX_API_TOKEN or use --token-file.")
         raise SystemExit(1)
 
     from scitex_sdk.app.appmaker._publish import publish

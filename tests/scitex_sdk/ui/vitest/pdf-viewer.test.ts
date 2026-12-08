@@ -18,7 +18,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { contentBoxWidth } from "../../../../src/scitex_sdk/ui/static/scitex_sdk/ui/ts/app/pdf-viewer";
+import {
+  canvasBackingSize,
+  contentBoxWidth,
+  contentFitScale,
+  MAX_CANVAS_PIXELS,
+} from "../../../../src/scitex_sdk/ui/static/scitex_sdk/ui/ts/app/pdf-viewer";
 
 describe("contentBoxWidth — the fit-width input", () => {
   it("subtracts BOTH horizontal paddings from clientWidth", () => {
@@ -77,5 +82,66 @@ describe("contentBoxWidth — the fit-width input", () => {
     const wide = contentBoxWidth(clientWidth, 8, 8);
     // Assert
     expect(narrow < wide).toBe(true);
+  });
+});
+
+/*
+ * Phone legibility (seen on a 390x844 phone, DPR 2, 2026-12-06): the page
+ * canvas was backed at its CSS size, so the browser upscaled it and the text
+ * was blurry; and a fit-to-width sheet kept its print margins, leaving the text
+ * block a third of the screen at an unreadable size.
+ */
+describe("canvasBackingSize — the page is rendered at the device pixel ratio", () => {
+  it("backs a 390px-wide page with 780 pixels on a DPR-2 phone", () => {
+    // Arrange / Act
+    const backing = canvasBackingSize(390, 552, 2);
+    // Assert
+    expect(backing).toEqual({ width: 780, height: 1104, ratio: 2 });
+  });
+
+  it("keeps one pixel per CSS pixel on a standard screen", () => {
+    // Arrange / Act
+    const backing = canvasBackingSize(800, 1131, 1);
+    // Assert
+    expect(backing.ratio).toBe(1);
+  });
+
+  it("never allocates more than a mobile browser allows at a large zoom", () => {
+    // Arrange / Act
+    const backing = canvasBackingSize(3000, 4243, 3);
+    // Assert
+    expect(backing.width * backing.height <= MAX_CANVAS_PIXELS).toBe(true);
+  });
+
+  it("treats a missing or nonsensical ratio as 1", () => {
+    // Arrange / Act
+    const ratios = [NaN, 0, -2].map((dpr) => canvasBackingSize(100, 100, dpr).ratio);
+    // Assert
+    expect(ratios).toEqual([1, 1, 1]);
+  });
+});
+
+describe("contentFitScale — the text block fills a narrow pane", () => {
+  it("is larger than the whole-sheet fit when the sheet has margins", () => {
+    // Arrange: A4 (595 pt) with ~72 pt margins on a 390px pane.
+    const sheetFit = 390 / 595;
+    // Act
+    const textFit = contentFitScale(390, 72, 523);
+    // Assert
+    expect(textFit > sheetFit * 1.25).toBe(true);
+  });
+
+  it("leaves the gutter on both sides of the text", () => {
+    // Arrange / Act
+    const scale = contentFitScale(390, 100, 500, 8);
+    // Assert
+    expect(scale * 400).toBeCloseTo(374);
+  });
+
+  it("returns 0 when there is nothing to fit", () => {
+    // Arrange / Act
+    const scales = [contentFitScale(390, 10, 10), contentFitScale(10, 0, 100, 8)];
+    // Assert
+    expect(scales).toEqual([0, 0]);
   });
 });

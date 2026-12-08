@@ -18,12 +18,36 @@ class ApiFinding:
     detail: str
 
 
-def scan_web_contract(repo_root, *, overlays=None):
+def scan_api_contract(repo_root, *, overlays=None):
+    """API contract v1 rules (API-* ids) over the same source declarations.
+
+    Reported by Dev as ``PS-SDK-API``. A declaration that already fails the
+    structural ``PS-SDK-WEB`` scan is not re-reported here; every structurally
+    valid one is checked with the contract test's static rules, so the audit
+    and the leaf's own contract test cannot disagree.
+    """
+    from ..testing.api_contract import declaration_violations
+    from .api_verbs import DICT_RELPATH, read_verb_exceptions
+
+    plugins: list = []
+    scan_web_contract(repo_root, overlays=overlays, collect=plugins)
+    # API-V003 exceptions are the audited repo's own, not the auditor's cwd.
+    exceptions = read_verb_exceptions(Path(repo_root).resolve() / DICT_RELPATH)
+    return [
+        ApiFinding(location, 1, f"{name}: {found}")
+        for name, location, plugin in plugins
+        for found in declaration_violations(plugin, verb_exceptions=exceptions)
+    ]
+
+
+def scan_web_contract(repo_root, *, overlays=None, collect=None):
     """Validate declared scitex.apis objects; absent presence belongs to Dev.
 
     Only SDK constructors execute. Consumer modules and handlers never import
     or run. Dynamic declarations remain explicit failures, not guessed validity.
     Passing proves source structure, not host admission or live availability.
+    ``collect`` (a list) receives ``(name, location, plugin)`` for every
+    declaration that passed.
     """
     try:
         import tomllib
@@ -83,6 +107,8 @@ def scan_web_contract(repo_root, *, overlays=None):
             plugin.openapi_fragment()
             for route in plugin.routes:
                 reader.handler(route.handler)
+            if collect is not None:
+                collect.append((name, location, plugin))
         except (
             UnprovenApi,
             ApiPluginContractError,

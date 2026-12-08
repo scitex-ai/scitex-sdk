@@ -1,0 +1,6 @@
+{% load i18n %}
+<nav class="{{ css_class }}" aria-label="{% translate 'Language' %}">
+  {% for code, label, url, is_current in languages %}
+    <a href="{{ url }}" lang="{{ code }}" hreflang="{{ code }}"{% if is_current %} aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

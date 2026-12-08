@@ -14,3 +14,11 @@ under `@scitex/sdk/ui/...`; use packed file links for React peer resolution.
 
 Hosted file operations use authorized host capabilities. Project selection
 and a client-controlled ID never grant storage access.
+
+An API operation that hands out file bytes stays JSON: it returns
+`scitex_sdk.host.download_link(call.request, call.project, path)` (one file)
+or `download_link(..., [paths], filename="x.zip")` (one zip). The SDK refuses
+paths outside the project, through a link, or not regular files; the host
+(`SCITEX_DOWNLOAD_LINKS`) signs a short-lived URL and streams the bytes with
+their content type and an attachment `Content-Disposition`. A write calls
+`scitex_sdk.host.require_storage_write` first.

@@ -27,6 +27,9 @@ export SCITEX_WORKING_DIR=/home/user/projects
 | `SCITEX_API_TOKEN` | JWT token for cloud API authentication | — |
 | `SCITEX_API_URL` | Cloud API base URL | `http://127.0.0.1:8000` |
 | `SCITEX_SERVER_URL` | Server URL for `app dev-install` and `app submit` | `http://127.0.0.1:8000` |
+| `SCITEX_ALLOW_INSECURE_HTTP` | `1` lets a token go over plain `http://` to a non-loopback host (private networks without TLS only) | unset |
+
+A token is sent only over `https://`, or over `http://` to localhost. Any other `http://` URL is refused before the request unless `SCITEX_ALLOW_INSECURE_HTTP=1`.
 
 `SCITEX_API_TOKEN` is the trigger for automatic cloud backend selection in `get_files()`. When set, `get_files()` routes to the cloud backend instead of the local filesystem.
 

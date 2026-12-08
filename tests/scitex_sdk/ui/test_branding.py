@@ -263,6 +263,15 @@ def test_shell_honours_an_explicit_light_theme_default():
     assert 'data-theme-default="light"' in html
 
 
+def test_shell_honours_the_opt_in_system_theme_default():
+    # Arrange
+    context = shell_context("Storage", theme_default="system")
+    # Act
+    html = _render(context)
+    # Assert
+    assert 'data-theme-default="system"' in html
+
+
 def test_shell_inlines_the_theme_boot_rather_than_fetching_it():
     # Arrange
     # an external or deferred script paints the wrong theme first, and

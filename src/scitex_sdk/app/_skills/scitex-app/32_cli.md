@@ -74,7 +74,8 @@ Validate locally, then call the SciTeX Cloud install-dev API. App appears in wor
 | Option | Default | Env var | Purpose |
 |--------|---------|---------|---------|
 | `--server`, `-s` | `http://127.0.0.1:8000` | `SCITEX_SERVER_URL` | Server URL |
-| `--token`, `-t` | — | `SCITEX_API_TOKEN` | JWT access token (required) |
+| `--token`, `-t` | — | `SCITEX_API_TOKEN` | API token (prefer the env var or `--token-file`; a typed token shows in shell history and `ps`) |
+| `--token-file` | — | — | Read the token from a file (first line) |
 | `--owner`, `-o` | auto-detected | — | Gitea username |
 | `--repo`, `-r` | from manifest | — | Gitea repo name |
 
@@ -94,7 +95,8 @@ Submit app for review and public listing. Opens a PR on scitex-apps registry.
 | Option | Default | Env var | Purpose |
 |--------|---------|---------|---------|
 | `--server`, `-s` | `http://127.0.0.1:8000` | `SCITEX_SERVER_URL` | Server URL |
-| `--token`, `-t` | — | `SCITEX_API_TOKEN` | JWT token (required) |
+| `--token`, `-t` | — | `SCITEX_API_TOKEN` | API token (prefer the env var or `--token-file`) |
+| `--token-file` | — | — | Read the token from a file (first line) |
 
 ```bash
 scitex-sdk app submit .
