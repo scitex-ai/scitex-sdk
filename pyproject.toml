@@ -17,6 +17,7 @@ dependencies = [
     "rich>=13.0.0",
     "scitex-config>=0.3.8",
     "scitex-logging>=0.1.0",
+    "scitex-os>=0.1.10",
 ]
 
 # Physical app/UI implementations always ship; extras install their optional
