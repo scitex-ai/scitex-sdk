@@ -227,6 +227,10 @@ def call_command(operation_id: str, params: tuple, base_url: str | None) -> None
     """Call one operation of a host by its id, e.g. ``hub.projects.list``.
 
     The key comes from $SCITEX_API_KEY. The answer is printed as JSON.
+
+    \b
+    Example:
+      $ scitex-sdk api call hub.projects.list -p limit=5
     """
     from ..api_client import ApiCallError, ApiClient
 
