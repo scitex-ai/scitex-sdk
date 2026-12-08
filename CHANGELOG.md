@@ -4,6 +4,11 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-08
+
+- Add a concrete command example to `scitex sdk api call --help` so
+  users can test an operation and the umbrella CLI audit can verify the help.
+
 ## [0.5.12] - 2026-12-07
 
 - `scitex_sdk.host.download_link(request, project, paths, *, filename=None)`
