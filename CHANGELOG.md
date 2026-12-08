@@ -4,6 +4,15 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.14] - 2026-12-09
+
+- Add a shared, opt-in English and Japanese switch for SciTeX GUIs. The SDK
+  remembers the selected display language while keeping the current route and
+  query options. Each app continues to provide its translation catalogs.
+- Follow the operating system's light or dark appearance in standalone shells.
+- Limit keyboard zoom shortcuts to the active zoomable pane.
+
+
 ## [0.5.13] - 2026-12-08
 
 - Add a concrete command example to `scitex sdk api call --help` so
