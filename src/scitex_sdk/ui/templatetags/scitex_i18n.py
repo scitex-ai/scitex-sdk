@@ -7,11 +7,25 @@ import sys
 
 from django import template
 from django.utils.html import json_script
+from django.utils.translation import get_language
 
+from scitex_sdk.app.i18n import LANGUAGE_QUERY_PARAM, SUPPORTED_LANGUAGES
 from scitex_sdk.ui.i18n import js_catalog, js_catalog_element_id
 
 register = template.Library()
 _DOCUMENT_CATALOGS = object()
+
+
+@register.inclusion_tag("scitex_sdk/ui/_language_switcher.html")
+def scitex_language_switcher(request, css_class: str = "stx-language-switcher"):
+    """Render the supported display languages as links on the current page."""
+    current = get_language()
+    query = request.GET.copy()
+    languages = []
+    for code, label in SUPPORTED_LANGUAGES:
+        query[LANGUAGE_QUERY_PARAM] = code
+        languages.append((code, label, f"?{query.urlencode()}", code == current))
+    return {"languages": languages, "css_class": css_class}
 
 
 @register.simple_tag

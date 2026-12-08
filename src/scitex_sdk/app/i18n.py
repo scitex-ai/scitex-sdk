@@ -23,16 +23,19 @@ from __future__ import annotations
 
 import importlib.util
 import os
+from functools import wraps
 from pathlib import Path
 from typing import Iterable, Sequence, Union
 
 __all__ = [
     "SUPPORTED_LANGUAGES",
+    "LANGUAGE_QUERY_PARAM",
     "LOCALE_MIDDLEWARE",
     "TEMPLATE_EXTENSIONS",
     "SCRIPT_EXTENSIONS",
     "IGNORED_SOURCE_PATTERNS",
     "i18n_settings",
+    "localized",
     "with_locale_middleware",
     "app_locale_dir",
     "misplaced_locale_dirs",
@@ -44,6 +47,7 @@ __all__ = [
 ]
 
 SUPPORTED_LANGUAGES = [("en", "English"), ("ja", "日本語")]
+LANGUAGE_QUERY_PARAM = "lang"
 
 LOCALE_MIDDLEWARE = "django.middleware.locale.LocaleMiddleware"
 
@@ -62,6 +66,55 @@ def i18n_settings() -> dict:
         "LANGUAGE_CODE": "en",
         "LANGUAGES": list(SUPPORTED_LANGUAGES),
     }
+
+
+def localized(*, cookie_name: str | None = None, default_language: str = "en"):
+    """Opt a Django view into an explicit, remembered display language.
+
+    A supported ``?lang=`` selection wins over the saved cookie and app
+    default. Set ``cookie_name`` to retain a leaf's existing preference or
+    keep multiple apps independent on one host. Otherwise the view shares
+    Django's configured language cookie.
+    """
+    from django.conf import settings
+    from django.template.response import SimpleTemplateResponse
+    from django.utils.cache import patch_vary_headers
+    from django.utils.translation import override
+
+    supported = dict(SUPPORTED_LANGUAGES)
+    if default_language not in supported:
+        raise ValueError(f"Unsupported default language: {default_language!r}")
+
+    def decorate(view):
+        @wraps(view)
+        def render(request, *args, **kwargs):
+            name = cookie_name or settings.LANGUAGE_COOKIE_NAME
+            selected = request.GET.get(LANGUAGE_QUERY_PARAM)
+            saved = request.COOKIES.get(name)
+            language = selected if selected in supported else saved
+            if language not in supported:
+                language = default_language
+
+            with override(language):
+                response = view(request, *args, **kwargs)
+                if isinstance(response, SimpleTemplateResponse):
+                    response = response.render()
+            response.headers["Content-Language"] = language
+            patch_vary_headers(response, ["Cookie"])
+            if selected in supported:
+                response.set_cookie(
+                    name,
+                    selected,
+                    max_age=365 * 24 * 60 * 60,
+                    httponly=True,
+                    samesite="Lax",
+                    secure=request.is_secure() or settings.LANGUAGE_COOKIE_SECURE,
+                )
+            return response
+
+        return render
+
+    return decorate
 
 
 def with_locale_middleware(middleware: Sequence[str]) -> list[str]:
