@@ -128,7 +128,10 @@ export function initContextZoom(): void {
 
   // Ctrl++/-/0 — zoom the zone under the cursor
   document.addEventListener("keydown", (e) => {
-    if (!e.ctrlKey || e.altKey || !activeZone) return;
+    if (e.defaultPrevented || !e.ctrlKey || e.altKey || !activeZone) return;
+    if ((e.target instanceof Element) && e.target.closest(
+      "input, textarea, select, [role='textbox'], [contenteditable]:not([contenteditable='false'])",
+    )) return;
 
     if (e.key === "=" || e.key === "+") {
       e.preventDefault();

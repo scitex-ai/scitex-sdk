@@ -43,6 +43,7 @@ const entries = [
   ["shell/launcher-overlay", "shell/launcher-overlay", "iife"],
   ["shell/mobile-swipe", "shell/mobile-swipe", "iife"],
   ["utils/element-inspector", "utils/element-inspector", "iife"],
+  ["utils/scoped-zoom", "utils/scoped-zoom"],
 ];
 
 const args = process.argv.slice(2);
