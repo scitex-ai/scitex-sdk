@@ -40,6 +40,15 @@ def test_scitex_sdk_api_list_shows_its_own_conformant_operation():
     assert (skills["operation_id"], skills["violations"]) == ("sdk.skills.list", [])
 
 
+def test_scitex_sdk_api_call_help_shows_invocation():
+    # Arrange
+    runner = CliRunner()
+    # Act
+    result = runner.invoke(main, ["api", "call", "--help"])
+    # Assert
+    assert "$ scitex-sdk api call hub.projects.list -p limit=5" in result.output
+
+
 def test_strict_list_fails_when_a_rule_is_violated():
     # Arrange
     group = api_click_group(
