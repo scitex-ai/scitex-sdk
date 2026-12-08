@@ -9,6 +9,8 @@ name: release
 # `environment: pypi`, or the PyPI trust config for scitex-sdk will not match.
 # The operator registers the PyPI project + trusted publisher for
 # (scitex-ai/scitex-sdk, pypi-p...-tag.yml, pypi) BEFORE the first tag is pushed.
+# A tag push qualifies the release source. Publication requires a separate
+# dispatch from that same protected main commit after qualification.
 
 on:
   push:
@@ -16,11 +18,48 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Tag to publish (e.g. v0.1.0) — must already exist on the repo'
+        description: 'Existing release tag on the current protected main commit (vX.Y.Z)'
         required: true
         type: string
 
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the immutable release source
+        id: source
+        env:
+          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          case "$GITHUB_EVENT_NAME" in
+            push) test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG" ;;
+            workflow_dispatch) test "$GITHUB_REF" = refs/heads/main ;;
+            *) exit 1 ;;
+          esac
+          release_commit=$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")
+          workflow_commit=$(git rev-parse --verify "${GITHUB_SHA}^{commit}")
+          main_commit=$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')
+          test "$release_commit" = "$workflow_commit"
+          test "$release_commit" = "$main_commit"
+          printf 'version=%s\ncommit=%s\n' "$RELEASE_TAG" "$release_commit" >> "$GITHUB_OUTPUT"
+
   runner-admission:
     uses: scitex-ai/.github/.github/workflows/runner-admission.yml@d7d96c34d68cdfbb5503a933591f7748b5aa30ee
     permissions: {}
@@ -28,12 +67,13 @@ jobs:
       runs_on: '["self-hosted","Linux","X64","scitex-org-cpu"]'
 
   frontend:
+    needs: resolve
     uses: ./.github/workflows/frontend.yml
     with:
-      ref: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+      ref: ${{ needs.resolve.outputs.commit }}
 
   test:
-    needs: runner-admission
+    needs: [resolve, runner-admission]
     runs-on: >-
       ${{ needs.runner-admission.outputs.native_authorized == 'true'
           && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
@@ -46,26 +86,11 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - name: Resolve version
-        id: ver
-        env:
-          SDK_MANUAL_RELEASE_TAG: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            [[ "$GITHUB_REF" == refs/tags/* ]]
-            v="${GITHUB_REF#refs/tags/}"
-          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            v="$SDK_MANUAL_RELEASE_TAG"
-          else
-            exit 1
-          fi
-          [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          printf 'version=%s\n' "$v" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ver.outputs.version }}
+          ref: ${{ needs.resolve.outputs.commit }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Isolate release state and caches
         run: |
           set -euo pipefail
@@ -124,34 +149,19 @@ jobs:
           SDK_PHASE
 
   build:
-    needs: [test, frontend, runner-admission]
+    needs: [resolve, test, frontend, runner-admission]
     runs-on: >-
       ${{ needs.runner-admission.outputs.native_authorized == 'true'
           && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
           || fromJSON('["ubuntu-latest"]') }}
     outputs:
-      version: ${{ steps.ver.outputs.version }}
+      version: ${{ needs.resolve.outputs.version }}
     steps:
-      - name: Resolve version
-        id: ver
-        env:
-          SDK_MANUAL_RELEASE_TAG: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            [[ "$GITHUB_REF" == refs/tags/* ]]
-            v="${GITHUB_REF#refs/tags/}"
-          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            v="$SDK_MANUAL_RELEASE_TAG"
-          else
-            exit 1
-          fi
-          [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          printf 'version=%s\n' "$v" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ver.outputs.version }}
+          ref: ${{ needs.resolve.outputs.commit }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Isolate release state and caches
         run: |
           set -euo pipefail
@@ -190,9 +200,11 @@ jobs:
           SDK_PHASE
 
       - name: Verify source, sdist, wheel, and frontend package identity
+        env:
+          SDK_RELEASE_TAG: ${{ needs.resolve.outputs.version }}
         run: |
           python3 -I -S scripts/ci-store-environment.py -- bash -euo pipefail <<'SDK_PHASE'
-          python scripts/verify-artifacts.py --source . --wheel dist/scitex_sdk-*.whl --sdist dist/scitex_sdk-*.tar.gz --tag "${{ steps.ver.outputs.version }}"
+          python scripts/verify-artifacts.py --source . --wheel dist/scitex_sdk-*.whl --sdist dist/scitex_sdk-*.tar.gz --tag "$SDK_RELEASE_TAG"
           SDK_PHASE
 
       - name: Resolve the actual all-extra wheel with published dependencies
@@ -227,8 +239,19 @@ jobs:
           name: dist
           path: dist/
 
+  authorize-publication:
+    needs: [resolve, runner-admission]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require an admitted operator dispatch from main
+        env:
+          NATIVE_AUTHORIZED: ${{ needs.runner-admission.outputs.native_authorized }}
+        run: test "$NATIVE_AUTHORIZED" = true
+
   publish:
-    needs: build
+    needs: [build, authorize-publication]
     # Trusted publishing uses a Docker action; the CPU pool includes nodes
     # without Docker. Keep this job on the existing dedicated Docker runner.
     runs-on: [self-hosted, Linux, X64, scitex-docker]
@@ -280,7 +303,7 @@ jobs:
           packages-dir: ${{ env.SDK_RELEASE_PACKAGES_DIR }}
 
   release:
-    needs: [build, publish, runner-admission]
+    needs: [resolve, build, publish, runner-admission]
     runs-on: >-
       ${{ needs.runner-admission.outputs.native_authorized == 'true'
           && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
@@ -290,7 +313,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.build.outputs.version }}
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
       - name: Prepare an exclusive mounted-workspace artifact directory
         run: |
           set -euo pipefail
