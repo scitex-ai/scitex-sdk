@@ -10,6 +10,9 @@ msgstr ""
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Language"
+msgstr "表示言語"
+
 msgid "Toggle Console (Alt+A)"
 msgstr "コンソール切替 (Alt+A)"
 
