@@ -15,7 +15,8 @@ Keys, in precedence order:
 
 Default when nothing is stored: dark, overridable per page by rendering
 <html data-theme-default="light"> (the shell does this from
-shell_theme_default).
+shell_theme_default). Use "system" to follow the browser color scheme live
+while the visitor has no stored light/dark preference.
 
 hook-bypass: inline-script — this is exactly the sanctioned case. A deferred
 or external script paints the wrong theme first and flashes; scitex-cards
@@ -26,24 +27,44 @@ slow-board incident, which is why the request was removed rather than kept.
 <script>
  (function () {
      var root = document.documentElement;
-     var fallback = root.getAttribute("data-theme-default") === "light" ? "light" : "dark";
-     var theme;
-     try {
-         theme = localStorage.getItem("stx-theme") || localStorage.getItem("scitex-theme-preference");
-     } catch (e) {
-         /* private mode / storage disabled — fall through to the default */
+     var defaultTheme = root.getAttribute("data-theme-default");
+     var systemTheme = defaultTheme === "system"
+         ? window.matchMedia("(prefers-color-scheme: dark)")
+         : null;
+
+     function preferredTheme() {
+         var theme;
+         try {
+             theme = localStorage.getItem("stx-theme") || localStorage.getItem("scitex-theme-preference");
+         } catch (e) {
+             /* A browser can disable storage while still exposing its theme. */
+         }
+         if (theme === "light" || theme === "dark") return theme;
+         if (systemTheme) return systemTheme.matches ? "dark" : "light";
+         return defaultTheme === "light" ? "light" : "dark";
      }
-     if (theme !== "light" && theme !== "dark") theme = fallback;
 
-     root.setAttribute("data-theme", theme);
-     /* Legacy class contract. On <html> it applies pre-paint and still matches
-        descendant selectors like `.dark-theme .foo`; mirror it onto <body> once
-        that exists so rules written as `body.dark-theme` keep matching. */
-     root.classList.add(theme === "dark" ? "dark-theme" : "light-theme");
+     function applyTheme(theme) {
+         root.setAttribute("data-theme", theme);
+         root.classList.toggle("dark-theme", theme === "dark");
+         root.classList.toggle("light-theme", theme === "light");
+         if (document.body) {
+             document.body.classList.toggle("dark-theme", theme === "dark");
+             document.body.classList.toggle("light-theme", theme === "light");
+         }
+         window.__stxTheme = theme;
+     }
+
+     applyTheme(preferredTheme());
+     /* Mirror the theme onto body for legacy selectors. Read the current
+        attribute in case an existing theme control ran before DOMContentLoaded. */
      document.addEventListener("DOMContentLoaded", function () {
-         document.body.classList.add(theme === "dark" ? "dark-theme" : "light-theme");
+         applyTheme(root.getAttribute("data-theme"));
      });
-
-     window.__stxTheme = theme;
+     if (systemTheme) {
+         systemTheme.addEventListener("change", function () {
+             applyTheme(preferredTheme());
+         });
+     }
  })();
 </script>

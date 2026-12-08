@@ -373,3 +373,7 @@
 [data-app-accent-custom] {
   --stx-app-accent: attr(data-app-accent-custom);
 }
+
+/* Keep native form controls and scrollbars in phase with the shell palette. */
+:root[data-theme-default="system"][data-theme="light"] { color-scheme: light; }
+:root[data-theme-default="system"][data-theme="dark"] { color-scheme: dark; }
