@@ -140,7 +140,7 @@ def shell_context(
     :param favicon_href: explicit override. Left out, the shell falls back to the
         shared brand mark — which is what almost every tool should do. Note that
         supplying one means the shared mark never renders for your app.
-    :param theme_default: theme used when the visitor has no stored preference.
+    :param theme_default: `"dark"`, `"light"`, or `"system"` when no preference is stored.
         Dark by default; a stored preference always wins (see ``_theme_boot``).
     :param lang: BCP-47 tag for ``<html lang>``. Left out, the shell uses the
         language Django has ACTIVE for this request, falling back to ``"en"``.
