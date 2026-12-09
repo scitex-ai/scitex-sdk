@@ -65,12 +65,15 @@ meaning of that word in one package — here it meant "as a library", while
 for single-user. Reserve "standalone" for the launcher.
 """
 
+from ._destination import ChatDestination, configured_destination
 from ._protocol import ChatBackend
 from ._stream import stream_chat
 from ._sse import sse_format, sse_keepalive_wrap
 
 __all__ = [
     "ChatBackend",
+    "ChatDestination",
+    "configured_destination",
     "stream_chat",
     "sse_format",
     "sse_keepalive_wrap",

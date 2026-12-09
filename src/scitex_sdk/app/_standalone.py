@@ -491,7 +491,8 @@ def _configure_django(
         USE_I18N=True,
         LANGUAGE_CODE=os.environ.get("SCITEX_LANGUAGE_CODE", "en-us"),
         **_language_settings(os.environ.get("SCITEX_LANGUAGES", "")),
-        ROOT_URLCONF=f"{app_module}.urls",
+        ROOT_URLCONF="scitex_sdk.app._standalone_urls",
+        SCITEX_STANDALONE_APP_URLCONF=f"{app_module}.urls",
         TEMPLATES=[
             {
                 "BACKEND": "django.template.backends.django.DjangoTemplates",
