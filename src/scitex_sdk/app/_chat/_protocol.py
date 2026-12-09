@@ -16,8 +16,7 @@ class ChatBackend(Protocol):
 
     Implementations
     ---------------
-    - ``AnthropicChatBackend`` — direct Anthropic SDK
-    - ``LiteLLMChatBackend`` — multi-provider via litellm
+    The built-in backend uses an explicitly configured chat-completions server.
     """
 
     def stream(

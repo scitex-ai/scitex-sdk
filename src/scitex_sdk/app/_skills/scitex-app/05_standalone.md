@@ -129,8 +129,10 @@ own `ALLOWED_HOSTS` does not include the address.
 
 ### Chat, in a profile with no database
 
-`DATABASES: {}` above is not a detail — it decides which chat routes you may
-mount. There are two mount points and they are not interchangeable:
+The SDK launcher mounts the assistant panel and its streaming routes automatically.
+Configure the provider, model and endpoint using [the LLM environment settings](20_env-vars.md).
+If you supply your own Django root URL configuration, mount the appropriate routes
+for your database configuration:
 
 ```python
 urlpatterns += chat.chat_stream_urlpatterns   # streaming only, NO database

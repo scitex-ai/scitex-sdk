@@ -111,6 +111,7 @@ def run_standalone(
         ) from exc
 
     django.setup()
+    _mount_standalone_assistant()
 
     url = f"http://{host}:{port}/"
 
@@ -491,7 +492,8 @@ def _configure_django(
         USE_I18N=True,
         LANGUAGE_CODE=os.environ.get("SCITEX_LANGUAGE_CODE", "en-us"),
         **_language_settings(os.environ.get("SCITEX_LANGUAGES", "")),
-        ROOT_URLCONF=f"{app_module}.urls",
+        ROOT_URLCONF="scitex_sdk.app._standalone_urls",
+        SCITEX_STANDALONE_APP_URLCONF=f"{app_module}.urls",
         TEMPLATES=[
             {
                 "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -514,6 +516,20 @@ def _configure_django(
         STATICFILES_DIRS=staticfiles_dirs,
         **project_settings,
     )
+
+
+def _mount_standalone_assistant() -> None:
+    """Mount the SDK routes for standalone apps with their own URL configuration."""
+    from django.conf import settings
+    from django.urls import clear_url_caches
+
+    if getattr(settings, "SCITEX_APP_MODE", "standalone") != "standalone":
+        return
+    root = "scitex_sdk.app._standalone_urls"
+    if settings.ROOT_URLCONF != root:
+        settings.SCITEX_STANDALONE_APP_URLCONF = settings.ROOT_URLCONF
+        settings.ROOT_URLCONF = root
+        clear_url_caches()
 
 
 def _resolve_module_static(module_path: str) -> Optional[str]:

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterator, List, Optional
 
+from ._destination import ChatDestination, configured_destination
+
 
 def stream_chat(
     prompt: str,
@@ -16,8 +18,9 @@ def stream_chat(
     max_tokens: int = 2048,
     max_history: int = 10,
     backend: Optional[Any] = None,
+    destination: ChatDestination | None = None,
 ) -> Iterator[Dict[str, Any]]:
-    """Stream a chat response using the best available backend.
+    """Stream a chat response using the configured AI destination.
 
     Parameters
     ----------
@@ -34,9 +37,12 @@ def stream_chat(
     max_history : int
         Maximum history messages to include.
     backend : object, optional
-        Chat backend to stream through. Defaults to the best available
-        backend from ``get_chat_backend(model=model)``. Injectable so
+        Chat backend to stream through. Defaults to the explicitly configured
+        backend. Injectable so
         callers (and tests) can supply a concrete backend.
+    destination : ChatDestination, optional
+        Server-selected destination for the built-in backend. By default the
+        SDK resolves the application configuration.
 
     Yields
     ------
@@ -44,9 +50,9 @@ def stream_chat(
         Event dicts: {"type": "chunk", "text": "..."}, {"type": "done"}, etc.
     """
     if backend is None:
-        from ._backends import get_chat_backend
+        from ._compatible import _ConfiguredChatBackend
 
-        backend = get_chat_backend(model=model)
+        backend = _ConfiguredChatBackend(destination or configured_destination())
 
     messages = []
     if history:

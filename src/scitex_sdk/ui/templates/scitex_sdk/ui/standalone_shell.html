@@ -181,11 +181,10 @@
                                 <div class="stx-shell-ai-empty">
                                     <i class="fas fa-robot"></i>
                                     <span>{% trans "Ask anything about SciTeX." %}</span>
-                                    <span>{% trans "I can take actions: stats, plots, literature, and your current work." %}</span>
                                 </div>
                             </div>
                             <div class="stx-shell-ai-input-area">
-                                <span id="stx-shell-ai-model-badge" class="stx-shell-ai-model-badge"></span>
+                                <span id="stx-shell-ai-model-badge" class="stx-shell-ai-model-badge" aria-live="polite" style="overflow-wrap: anywhere"></span>
                                 <div id="stx-shell-ai-image-preview" class="stx-shell-ai-image-preview"></div>
                                 <div class="stx-shell-ai-input-wrap">
                                     <textarea id="stx-shell-ai-input"
@@ -519,6 +518,13 @@
                 {% endblock %}
             </main>
         </div>
+        {% url 'assistant:scitex-chat-destination' as assistant_destination_url %}
+        {% if assistant_destination_url %}
+            <script src="{% static 'scitex_sdk/ui/js/shell/standalone-assistant.js' %}"
+                    data-destination-url="{{ assistant_destination_url }}"
+                    data-stream-url="{% url 'assistant:scitex-chat-stream' %}"
+                    defer></script>
+        {% endif %}
         <!-- scitex-ui vanilla shell initialization -->
         <script src="{% static 'scitex_sdk/ui/js/shell/standalone-shell-init.js' %}"
                 defer></script>
