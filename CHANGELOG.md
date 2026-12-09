@@ -4,6 +4,11 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.15] - 2026-12-09
+
+- Check standalone server processes without interrupting them on Windows. The
+  next status check clears stale state after the server exits.
+
 ## [0.5.14] - 2026-12-09
 
 - Add a shared, opt-in English and Japanese switch for SciTeX GUIs. The SDK
