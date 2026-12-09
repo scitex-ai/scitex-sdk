@@ -6,8 +6,10 @@ views and rendering. Providers are trusted host settings, never request input.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 from uuid import UUID
 
 
@@ -19,6 +21,52 @@ class AccessError(Exception):
 
 class CapabilityUnavailable(Exception):
     """The host has not supplied the requested authorized capability."""
+
+
+class StorageRefused(AccessError):
+    """The host's storage quota or spend controls refuse a write.
+
+    ``status`` is 402 (spend controls) or 413 (quota); ``code`` is the host's
+    machine-readable reason and ``link`` where the user can act on it (raise a
+    cap, free space). A leaf shows ``str(exc)`` and ``link``; it never retries
+    around the refusal.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        status: int = 402,
+        *,
+        code: str = "",
+        link: str | None = None,
+    ):
+        super().__init__(message, status)
+        self.code = code
+        self.link = link
+
+
+@dataclass(frozen=True)
+class StorageBudget:
+    """What the host reports about the storage behind one project.
+
+    Every field is optional: a host states what it knows and leaves the rest
+    ``None`` ("not reported"), which is different from zero. ``spend_level``
+    is the host's own word for the account's standing (for example ``ok``,
+    ``warning``, ``blocked``).
+    """
+
+    used_bytes: int | None = None
+    quota_bytes: int | None = None
+    max_file_bytes: int | None = None
+    spend_level: str | None = None
+    spend_percent: float | None = None
+    link: str | None = None
+
+    @property
+    def remaining_bytes(self) -> int | None:
+        if self.used_bytes is None or self.quota_bytes is None:
+            return None
+        return max(0, self.quota_bytes - self.used_bytes)
 
 
 @dataclass(frozen=True)
@@ -104,9 +152,7 @@ def project_access(
         try:
             return storage.can_write(project.id, request) is True
         except Exception as exc:
-            raise CapabilityUnavailable(
-                "Write permission check unavailable"
-            ) from exc
+            raise CapabilityUnavailable("Write permission check unavailable") from exc
 
     if write:
         # Authorization precedes resolution: a write request without an
@@ -128,7 +174,20 @@ def project_access(
 
 
 def store_access(request, project_id: str) -> StoreAccess:
-    """Private store configuration for an authorized project; no ambient fallback."""
+    """Private store configuration for an authorized project; no ambient fallback.
+
+    ``project_id`` is the host's project reference string, the same one
+    :func:`project_access` reports as ``ProjectAccess.id`` (a hub uses
+    ``"<owner>/<slug>"``). A database primary key is not a reference: it means
+    different things on different hosts, so a non-``str`` is refused with a
+    ``TypeError`` naming the expected form instead of failing inside a provider.
+    """
+    if not isinstance(project_id, str):
+        raise TypeError(
+            "store_access needs the project reference as a str (the "
+            "ProjectAccess.id from project_access, e.g. 'owner/slug'), got "
+            f"{type(project_id).__name__}"
+        )
     capability = _provider("SCITEX_PROJECT_STORE").store_access(project_id, request)
     if not isinstance(capability, StoreAccess):
         raise CapabilityUnavailable("Private store configuration is invalid")
@@ -139,12 +198,182 @@ def store_access(request, project_id: str) -> StoreAccess:
     return capability
 
 
+def _storage_gate():
+    return _provider("SCITEX_STORAGE_GATE")
+
+
+def storage_budget(request, project: ProjectAccess) -> StorageBudget:
+    """The host's storage/spend report for an AUTHORIZED project.
+
+    Read-only. The host decides whose account backs the project (owner,
+    organization). Raises :class:`CapabilityUnavailable` when the host does
+    not supply ``SCITEX_STORAGE_GATE`` or its answer is malformed.
+    """
+    if not isinstance(project, ProjectAccess):
+        raise TypeError("storage_budget needs the ProjectAccess from project_access")
+    try:
+        budget = _storage_gate().budget(project.id, request)
+    except CapabilityUnavailable:
+        raise
+    except Exception as exc:
+        raise CapabilityUnavailable("Storage budget is unavailable") from exc
+    if not isinstance(budget, StorageBudget):
+        raise CapabilityUnavailable("Storage budget is invalid")
+    return budget
+
+
+def require_storage_write(
+    request, project: ProjectAccess, *, incoming_sizes: Sequence[int]
+) -> None:
+    """Ask the host whether ``incoming_sizes`` bytes may be written to ``project``.
+
+    Call it BEFORE writing (or queuing a job that writes). Returns ``None`` when
+    allowed; raises :class:`StorageRefused` when the quota or spend controls
+    refuse, :class:`AccessError` 403 without write access, and
+    :class:`CapabilityUnavailable` when the host has no gate — a leaf must then
+    not write, because "nobody checked" is not "allowed".
+    """
+    if not isinstance(project, ProjectAccess):
+        raise TypeError(
+            "require_storage_write needs the ProjectAccess from project_access"
+        )
+    if not project.can_write:
+        raise AccessError("Write access required", 403)
+    sizes = [int(size) for size in incoming_sizes]
+    if any(size < 0 for size in sizes):
+        raise ValueError("incoming sizes must be non-negative")
+    from scitex_sdk.app.api_tier import flag_call
+
+    # API-K003: an API call that writes project storage is flagged exactly.
+    flag_call("storage_write")
+    gate = _storage_gate()
+    try:
+        gate.require_storage_write(project.id, request, incoming_sizes=sizes)
+    except (StorageRefused, CapabilityUnavailable):
+        raise
+    except AccessError:
+        raise
+    except Exception as exc:
+        raise CapabilityUnavailable("Storage gate is unavailable") from exc
+
+
+@dataclass(frozen=True)
+class DownloadLink:
+    """A short-lived link the host serves file bytes from.
+
+    ``url`` is an absolute ``https://`` URL or a path on the host (``/...``);
+    the link itself is the credential, so it is handed only to the caller who
+    asked for it. ``expires_at`` is an RFC 3339 time, or ``None`` when the
+    host does not say.
+    """
+
+    url: str
+    expires_at: str | None = None
+
+
+_ARCHIVE_NAME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+)
+
+
+def _checked_member(project: ProjectAccess, relative: str) -> str:
+    """``relative`` as a clean project-relative POSIX path to a regular file.
+
+    Refused (:class:`AccessError` 403): absolute paths, ``..``, any link on
+    the way, anything resolving outside the project, and anything that is not
+    a regular file.
+    """
+    from pathlib import PurePosixPath
+
+    if not isinstance(relative, str) or not relative.strip():
+        raise AccessError("A file path is required", 403)
+    pure = PurePosixPath(relative)
+    if pure.is_absolute() or any(part in ("", "..") for part in pure.parts):
+        raise AccessError("File must be inside this project", 403)
+    root = project.root.resolve()
+    cursor = root
+    for part in pure.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise AccessError("File must not be reached through a link", 403)
+    target = project.path(pure.as_posix())
+    if not target.is_file():
+        raise AccessError("Only regular files can be downloaded", 403)
+    return target.relative_to(root).as_posix()
+
+
+def download_link(
+    request,
+    project: ProjectAccess,
+    paths: str | Sequence[str],
+    *,
+    filename: str | None = None,
+) -> DownloadLink:
+    """A short-lived link to files of an AUTHORIZED project, from the host.
+
+    One path: the host serves that file. A sequence: the host serves one zip
+    archive named ``filename`` (required, a plain ``*.zip`` name) holding
+    those files under their project-relative names. Every path must be a
+    regular file inside the project reached without a link; anything else is
+    an :class:`AccessError` 403 before the host is asked.
+
+    The host's provider (setting ``SCITEX_DOWNLOAD_LINKS``) answers
+    ``download_link(project_id, paths, request, filename=...)`` with a
+    :class:`DownloadLink`; it signs the link and re-checks access when the
+    link is used. The host streams the bytes with their content type and an
+    attachment ``Content-Disposition``, outside the API worker. Without a
+    provider this raises :class:`CapabilityUnavailable`.
+    """
+    if not isinstance(project, ProjectAccess):
+        raise TypeError("download_link needs the ProjectAccess from project_access")
+    archive = not isinstance(paths, str)
+    members = [paths] if not archive else list(paths)
+    if not members:
+        raise AccessError("At least one file is required", 403)
+    clean = tuple(_checked_member(project, member) for member in members)
+    if archive:
+        if (
+            not isinstance(filename, str)
+            or not filename.endswith(".zip")
+            or filename.startswith(".")
+            or not set(filename) <= _ARCHIVE_NAME_CHARS
+        ):
+            raise ValueError("an archive needs a plain *.zip filename")
+        if len(set(clean)) != len(clean):
+            raise ValueError("an archive lists each file once")
+    provider = _provider("SCITEX_DOWNLOAD_LINKS")
+    try:
+        link = provider.download_link(
+            project.id,
+            clean if archive else clean[0],
+            request,
+            filename=filename if archive else None,
+        )
+    except (AccessError, CapabilityUnavailable):
+        raise
+    except Exception as exc:
+        raise CapabilityUnavailable("Download links are unavailable") from exc
+    if not isinstance(link, DownloadLink) or not isinstance(link.url, str):
+        raise CapabilityUnavailable("Download link is invalid")
+    if not (link.url.startswith("https://") or link.url.startswith("/")):
+        raise CapabilityUnavailable("Download link is invalid")
+    if link.url.startswith("//"):
+        raise CapabilityUnavailable("Download link is invalid")
+    return link
+
+
 __all__ = [
     "AccessError",
     "CapabilityUnavailable",
+    "DownloadLink",
     "ProjectAccess",
+    "StorageBudget",
+    "StorageRefused",
     "StoreAccess",
     "authenticated_user",
+    "download_link",
     "project_access",
+    "require_storage_write",
+    "storage_budget",
     "store_access",
 ]

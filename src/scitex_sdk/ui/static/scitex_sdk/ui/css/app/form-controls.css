@@ -119,6 +119,25 @@
   cursor: not-allowed;
 }
 
+.stx-language-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs, 4px);
+}
+
+.stx-language-switcher a {
+  padding: 6px 8px;
+  border-radius: var(--radius-md, 4px);
+  color: var(--text-muted, currentColor);
+  white-space: nowrap;
+}
+
+.stx-language-switcher a[aria-current="true"] {
+  background: var(--color-btn-bg, transparent);
+  color: var(--color-btn-text, currentColor);
+  font-weight: 600;
+}
+
 .stx-input:hover:not(:disabled),
 .stx-select:hover:not(:disabled),
 .stx-textarea:hover:not(:disabled) {

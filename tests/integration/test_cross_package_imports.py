@@ -11,6 +11,7 @@ CROSS_PACKAGE_IMPORTS = [
     "scitex_dev.linter.spi",
     "scitex_dev.project",
     "scitex_logging",
+    "scitex_os",
 ]
 
 @pytest.mark.parametrize("module_name", CROSS_PACKAGE_IMPORTS)

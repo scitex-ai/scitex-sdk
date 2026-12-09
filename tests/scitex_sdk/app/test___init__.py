@@ -32,6 +32,11 @@ import subprocess
 import sys
 
 
+# A hang guard for a fresh child interpreter or shell, not a speed limit:
+# starting one on a loaded shared runner can take well over 10 s.
+CHILD_DEADLINE_SECONDS = 300
+
+
 def _import_and_report(module_name: str) -> str:
     """Import scitex_app in a FRESH interpreter, report if `module_name` came too.
 
@@ -124,7 +129,7 @@ def test_standalone_helper_is_lazy_discoverable_and_identity_preserving():
         capture_output=True,
         text=True,
         check=True,
-        timeout=10,
+        timeout=CHILD_DEADLINE_SECONDS,
     )
     # Assert
     assert json.loads(result.stdout) == [True, True, True, []]

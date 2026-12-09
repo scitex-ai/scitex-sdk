@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Call any operation of a SciTeX host by its operation id.
+
+The operation grammar (:mod:`.api_ops`) makes the request derivable from the
+id and the inputs alone, so one small client reaches every package::
+
+    from scitex_sdk.app.api_client import ApiClient
+
+    api = ApiClient("https://scitex.ai")          # key from $SCITEX_API_KEY
+    api.call("hub.projects.list", limit=5)
+    api.call("hub.projects.get", project_id="owner/slug")
+
+``package.resource.verb`` gives the method and the path: a CRUD verb fixes
+both; any other verb is an action (``POST``), on an item when the
+``<resource_singular>_id`` input is given. ``GET`` inputs go in the query,
+the others in a JSON body; a write carries a fresh ``Idempotency-Key``.
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import uuid
+from typing import Any
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
+
+from .api_ops import API_PREFIX, CRUD_VERBS, singular
+from .api_plugin import IDEMPOTENCY_KEY_HEADER
+
+DEFAULT_BASE_URL = "https://scitex.ai"
+KEY_ENVS = ("SCITEX_API_KEY", "SCITEX_API_TOKEN")
+URL_ENV = "SCITEX_API_URL"
+
+
+class ApiCallError(Exception):
+    """A problem+json answer (or another non-2xx) from the host."""
+
+    def __init__(self, status: int, body: Any):
+        self.status = status
+        self.body = body
+        problem = body if isinstance(body, dict) else {}
+        self.code = problem.get("code", "")
+        detail = problem.get("detail") or problem.get("title") or str(body)[:200]
+        super().__init__(f"{status} {self.code}: {detail}".replace(" :", ":"))
+
+
+def request_for(operation_id: str, params: dict | None = None) -> tuple:
+    """``(method, path, query, body)`` of a call, from the grammar alone."""
+    parts = operation_id.split(".")
+    if len(parts) != 3 or not all(parts):
+        raise ValueError(f"operation id {operation_id!r} must be package.resource.verb")
+    package, resource, verb = parts
+    inputs = dict(params or {})
+    id_param = f"{singular(resource)}_id"
+    if verb in CRUD_VERBS:
+        method, on_item, _ = CRUD_VERBS[verb]
+    else:
+        method, on_item = "POST", id_param in inputs
+    segments = [API_PREFIX, package, resource]
+    if on_item:
+        if id_param not in inputs:
+            raise ValueError(f"{operation_id} needs {id_param}")
+        segments.append(quote(str(inputs.pop(id_param)), safe=""))
+    if verb not in CRUD_VERBS:
+        segments.append(verb)
+    path = "/" + "/".join(segments)
+    if method == "GET":
+        return method, path, inputs, None
+    return method, path, {}, inputs
+
+
+def user_agent() -> str:
+    """``scitex-sdk/<version> python/<x.y>``: who is calling, for the host."""
+    import platform
+
+    from scitex_sdk import __version__
+
+    return f"scitex-sdk/{__version__} python/{platform.python_version()}"
+
+
+def _query_value(value):
+    return json.dumps(value) if isinstance(value, (bool, dict, list)) else value
+
+
+class ApiClient:
+    """A host's operations, called by id. ``base_url``/``api_key`` default
+    to ``$SCITEX_API_URL`` / ``$SCITEX_API_KEY`` (or ``$SCITEX_API_TOKEN``)."""
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        *,
+        timeout: float = 60.0,
+    ):
+        self.base_url = (
+            base_url or os.environ.get(URL_ENV) or DEFAULT_BASE_URL
+        ).rstrip("/")
+        self.api_key = api_key or next(
+            (os.environ[k] for k in KEY_ENVS if os.environ.get(k)), ""
+        )
+        self.timeout = timeout
+
+    def call(self, operation_id: str, **params) -> Any:
+        """Run ``operation_id`` with ``params``; the decoded JSON answer.
+
+        Raises :class:`ApiCallError` for a non-2xx answer. A ``204`` is
+        ``None``.
+        """
+        method, path, query, body = request_for(operation_id, params)
+        url = self.base_url + path
+        if query:
+            url += "?" + urlencode({k: _query_value(v) for k, v in query.items()})
+        # A named client: an edge firewall in front of a host (Cloudflare on
+        # scitex.ai) refuses urllib's default "Python-urllib/3.x" with a 403
+        # before the request reaches the API.
+        headers = {"Accept": "application/json", "User-Agent": user_agent()}
+        if self.api_key:
+            from .sdk._transport import require_secure_transport
+
+            require_secure_transport(url)
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        data = None
+        if method != "GET":
+            headers[IDEMPOTENCY_KEY_HEADER] = str(uuid.uuid4())
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body or {}).encode()
+        req = Request(url, data=data, method=method, headers=headers)
+        try:
+            with urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read()
+        except HTTPError as exc:
+            raw = exc.read()
+            try:
+                problem = json.loads(raw)
+            except ValueError:
+                problem = raw.decode(errors="replace")
+            raise ApiCallError(exc.code, problem) from None
+        return json.loads(raw) if raw else None
+
+
+__all__ = ["ApiCallError", "ApiClient", "request_for", "user_agent"]
+
+# EOF

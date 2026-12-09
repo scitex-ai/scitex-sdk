@@ -23,7 +23,8 @@ if not settings.configured:
     )
     django.setup()
 
-from django.test import override_settings  # noqa: E402
+from django.template import Context, Template  # noqa: E402
+from django.test import RequestFactory, override_settings  # noqa: E402
 from django.utils import translation  # noqa: E402
 
 from scitex_sdk.ui.i18n import js_catalog, js_catalog_element_id  # noqa: E402
@@ -33,6 +34,56 @@ WITH_FIXTURE_APP = override_settings(
     USE_I18N=True,
     INSTALLED_APPS=["django.contrib.staticfiles", "scitex_sdk.ui", FIXTURE_APP],
 )
+
+
+def test_language_switcher_preserves_other_query_options():
+    # Arrange
+    request = RequestFactory().get("/apps/demo/?project=A%26B&tag=first&tag=second")
+    template = Template(
+        "{% load scitex_i18n %}{% scitex_language_switcher request %}"
+    )
+    # Act
+    html = template.render(Context({"request": request}))
+    # Assert
+    assert 'href="?project=A%26B&amp;tag=first&amp;tag=second&amp;lang=ja"' in html
+
+
+def test_language_switcher_marks_the_active_choice():
+    # Arrange
+    request = RequestFactory().get("/apps/demo/")
+    template = Template(
+        "{% load scitex_i18n %}{% scitex_language_switcher request %}"
+    )
+    with translation.override("ja"):
+        # Act
+        html = template.render(Context({"request": request}))
+    # Assert
+    assert 'lang="ja" hreflang="ja" aria-current="true"' in html
+
+
+def test_language_switcher_uses_a_leafs_css_class():
+    # Arrange
+    request = RequestFactory().get("/apps/demo/")
+    template = Template(
+        '{% load scitex_i18n %}{% scitex_language_switcher request "language" %}'
+    )
+    # Act
+    html = template.render(Context({"request": request}))
+    # Assert
+    assert '<nav class="language"' in html
+
+
+def test_language_switcher_uses_the_japanese_accessible_name():
+    # Arrange
+    request = RequestFactory().get("/apps/demo/")
+    template = Template(
+        "{% load scitex_i18n %}{% scitex_language_switcher request %}"
+    )
+    with translation.override("ja"):
+        # Act
+        html = template.render(Context({"request": request}))
+    # Assert
+    assert 'aria-label="表示言語"' in html
 
 
 @WITH_FIXTURE_APP

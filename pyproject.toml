@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scitex-sdk"
-version = "0.3.25"
+version = "0.5.14"
 description = "SciTeX app contracts, UI components, and host capabilities in one SDK."
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -17,6 +17,7 @@ dependencies = [
     "rich>=13.0.0",
     "scitex-config>=0.3.8",
     "scitex-logging>=0.1.0",
+    "scitex-os>=0.1.10",
 ]
 
 # Physical app/UI implementations always ship; extras install their optional
@@ -66,7 +67,7 @@ scitex-sdk = "scitex_sdk.cli:main"
 sdk = "scitex_sdk.cli:main"
 
 [project.entry-points."scitex.apis"]
-scitex-sdk = "scitex_sdk._web._api:plugin"
+sdk = "scitex_sdk._web._api:plugin"
 
 [project.entry-points."scitex_dev.docs"]
 scitex-sdk = "scitex_sdk"

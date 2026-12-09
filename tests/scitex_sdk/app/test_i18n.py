@@ -5,6 +5,12 @@ import shutil
 from pathlib import Path
 
 import pytest
+from django.http import HttpResponse
+from django.template import engines
+from django.template.response import SimpleTemplateResponse
+from django.test import Client, override_settings
+from django.urls import path
+from django.utils.translation import get_language, override
 
 from scitex_sdk.app.i18n import (
     LOCALE_MIDDLEWARE,
@@ -12,6 +18,7 @@ from scitex_sdk.app.i18n import (
     check_app_locales,
     compile_catalogs,
     i18n_settings,
+    localized,
     make_messages,
     misplaced_locale_dirs,
     uncompiled_catalogs,
@@ -21,6 +28,103 @@ from scitex_sdk.app.i18n import (
 
 FIXTURE_LEAF = Path(__file__).parent / "i18n_fixture" / "leaf"
 FIXTURE_APP = "tests.scitex_sdk.app.i18n_fixture.leaf._django"
+
+
+@localized(cookie_name="demo_language")
+def _localized_page(request):
+    return HttpResponse(get_language())
+
+
+@localized()
+def _localized_template(request):
+    template = engines["django"].from_string(
+        "{% load i18n %}{% get_current_language as language %}{{ language }}"
+    )
+    return SimpleTemplateResponse(template)
+
+
+urlpatterns = [
+    path("localized/", _localized_page),
+    path("template/", _localized_template),
+]
+
+
+@pytest.fixture
+def language_client():
+    with override_settings(ROOT_URLCONF=__name__):
+        yield Client()
+
+
+def test_localized_view_defaults_to_english(language_client):
+    # Arrange
+    path = "/localized/"
+    # Act
+    response = language_client.get(path, headers={"Accept-Language": "ja"})
+    # Assert
+    assert response.content == b"en"
+
+
+def test_localized_view_uses_saved_language_without_a_query(language_client):
+    # Arrange
+    language_client.get("/localized/?lang=ja")
+    # Act
+    response = language_client.get("/localized/")
+    # Assert
+    assert response.content == b"ja"
+
+
+def test_localized_view_explicit_choice_overrides_saved_language(language_client):
+    # Arrange
+    language_client.cookies["demo_language"] = "ja"
+    # Act
+    response = language_client.get("/localized/?lang=en")
+    # Assert
+    assert response.cookies["demo_language"].value == "en"
+
+
+def test_localized_view_ignores_an_unsupported_query(language_client):
+    # Arrange
+    language_client.cookies["demo_language"] = "ja"
+    # Act
+    response = language_client.get("/localized/?lang=invalid")
+    # Assert
+    assert response.headers["Content-Language"] == "ja"
+
+
+def test_localized_view_does_not_save_an_unsupported_value(language_client):
+    # Arrange
+    language_client.cookies["demo_language"] = "invalid"
+    # Act
+    response = language_client.get("/localized/?lang=invalid")
+    # Assert
+    assert "demo_language" not in response.cookies
+
+
+def test_localized_view_varies_cache_by_cookie(language_client):
+    # Arrange
+    path = "/localized/"
+    # Act
+    response = language_client.get(path)
+    # Assert
+    assert "Cookie" in response.headers["Vary"]
+
+
+def test_localized_template_renders_inside_translation_scope(language_client):
+    # Arrange
+    with override("en"):
+        # Act
+        response = language_client.get("/template/?lang=ja")
+    # Assert
+    assert response.content == b"ja"
+
+
+def test_localized_view_uses_configured_cookie_name(language_client):
+    # Arrange
+    with override_settings(LANGUAGE_COOKIE_NAME="host_language"):
+        # Act
+        response = language_client.get("/template/?lang=ja")
+    # Assert
+    assert response.cookies["host_language"].value == "ja"
 
 JAPANESE_PO = """msgid ""
 msgstr ""

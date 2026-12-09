@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..sdk._transport import require_secure_transport
+
 
 def dev_install(
     app_dir: str | Path,
@@ -58,6 +60,9 @@ def dev_install(
         manifest = json.load(f)
 
     repo_name = repo or manifest.get("slug") or manifest.get("name", app_path.name)
+
+    # The token goes to this server in a header: never in cleartext off-host.
+    require_secure_transport(server_url)
 
     # Resolve owner from token if not provided
     if not owner:

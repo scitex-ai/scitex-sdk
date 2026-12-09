@@ -4,6 +4,366 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.14] - 2026-12-09
+
+- Add a shared, opt-in English and Japanese switch for SciTeX GUIs. The SDK
+  remembers the selected display language while keeping the current route and
+  query options. Each app continues to provide its translation catalogs.
+- Follow the operating system's light or dark appearance in standalone shells.
+- Limit keyboard zoom shortcuts to the active zoomable pane.
+
+
+## [0.5.13] - 2026-12-08
+
+- Add a concrete command example to `scitex sdk api call --help` so
+  users can test an operation and the umbrella CLI audit can verify the help.
+
+## [0.5.12] - 2026-12-07
+
+- `scitex_sdk.host.download_link(request, project, paths, *, filename=None)`
+  and `DownloadLink(url, expires_at)`: a host capability for an API operation
+  that hands out file bytes. One path is one file; a list is one zip named
+  `filename`. The SDK refuses (403) a path outside the project, reached
+  through a link, or not a regular file before the host is asked; the host's
+  provider (`SCITEX_DOWNLOAD_LINKS`) signs a short-lived link and streams the
+  bytes with their content type and an attachment `Content-Disposition`, so
+  the operation stays JSON and an MCP tool (decision "Files"). A link off the
+  host or over plain http is refused.
+
+## [0.5.11] - 2026-12-07
+
+- The API registration rule (provider and dispatcher), written once:
+  `app/_skills/scitex-app/25_api-registration-rule.md`, rules API-P001..P005
+  in `docs/design/api-contract-v1/01-rules.md`. Each package provides its own
+  operations through `scitex.apis`; a host only aggregates them.
+- `api_docs_path(dist[, operation_id])` and `skill_docs_path(dist[, ns,
+  name])`: one docs URL shape for APIs and skills, keyed by the providing
+  distribution (`/docs/api/<dist>/...` beside `/docs/skills/<dist>/...`).
+  Catalogue entries and packages carry `docs_path`; the catalogue names each
+  example's language (`example_languages`).
+- `unserved_operations(actions, index)`: the manifest operations a host does
+  not serve (the check a host runs over every app).
+
+## [0.5.10] - 2026-12-07
+
+- `ApiClient` (and `scitex-sdk api call`) sends `User-Agent: scitex-sdk/<version> python/<x.y>`. urllib's default `Python-urllib/3.x` is refused with a 403 by the edge firewall in front of scitex.ai before the request reaches the API, so every documented Python and CLI example failed there.
+
+## [0.5.9] - 2026-12-07
+
+- `scitex_sdk.app.api_catalog`: the API catalogue of a host, derived from its
+  operations (schema `scitex.api-catalog/1`). Each entry carries method,
+  path, auth, parameters and copyable curl / Python / CLI / MCP examples.
+  `page_operations` is the one rule for which operations belong to an app's
+  pages: manifest `actions[].operation` first, then the API package named
+  like the app.
+- The manifest validator checks an optional `actions` list.
+- `ApiClient().call("<package.resource.verb>", ...)`
+  (`scitex_sdk.app.api_client`) and `scitex-sdk api call <operation_id>
+  -p key=value` call any operation of a host by id (stdlib only; key from
+  `$SCITEX_API_KEY`).
+
+## [0.5.8] - 2026-12-07
+
+- `pdf-viewer` page work no longer stalls a scroll. A page's text layer is
+  built detached and attached once: PDF.js measures every text run with
+  `measureText`, and Chromium brought the whole document's style up to date
+  before each measurement while the runs were being appended to the live
+  page, so a ~700-run page cost ~700 style recalculations (0.4-0.7 s per page
+  in single tasks on a 4x-throttled phone; now ~30 ms of measurement). The
+  runs reach PDF.js in batches of 48 with a yield between them, and a scroll
+  holds the remaining batches, and the next raster chunk of a page caught
+  mid-render (`onContinue`), until it rests. Measured on a 16-page paper:
+  main-thread time after a jump 3.6 s -> 1.8 s, longest task 677 ms -> 175 ms.
+- `pdf-viewer` creates a page's pen overlay canvas only once pen input
+  (`setInteractive(true)`) or a mark on that page needs it; read-only viewers
+  no longer carry an empty page-sized canvas per page.
+
+## [0.5.7] - 2026-12-07
+
+- `pdf-viewer` renders pages lazily, so a long paper scrolls smoothly. Every
+  page gets a sized mount at once and reports it through the new
+  `onPageLayout` hook, so page jumps and anchors reach any page. Rasters and
+  text/link layers are drawn only for pages within half a viewport of the
+  visible area, nearest first, and are released when they scroll away
+  (`onPageRender` fires on each render, so attach overlays there).
+  `setScale`/`fitWidth` resize the mounts in place instead of emptying the
+  container, so the reading position survives a zoom. Pass `eager: true` to
+  render every page up front, for example for printing or export (#199).
+- `pdf-viewer` pages are sharp on high-density screens: the page canvas is
+  rendered at the device pixel ratio (up to 3x and 16 M pixels per canvas)
+  instead of being upscaled. New `fitContentWidth()` fits the page's text
+  block, not the whole sheet, to a narrow pane, so text on a phone is readable
+  without sideways scrolling (#198).
+
+## [0.5.6] - 2026-12-04
+
+- `scitex_sdk.host.store_access(request, project_id)` refuses a non-`str`
+  project reference with a `TypeError` naming the expected form (the
+  `ProjectAccess.id` from `project_access`, e.g. `"owner/slug"`), before any
+  provider is reached. A database primary key used to crash inside the host's
+  provider with `AttributeError` (#195).
+
+## [0.5.5] - 2026-12-03
+
+- Manifests may declare what an app opens, so a host can offer one "Open
+  with" menu instead of a button per app: `"opens": {"projects_with": [...],
+  "file_extensions": [...], "file_param": "..."}`. `validate_manifest`
+  rejects an unknown key or a malformed value; `scitex_sdk.app.embed`
+  exports `normalize_opens` and `Opens` (`opens_project(root)`,
+  `opens_file(name)`), so every host decides menu membership the same way.
+
+## [0.5.4] - 2026-12-03
+
+- The client sends an API token only over `https://`, or over `http://` to
+  loopback. `PlatformClient`, `dev_install` and `publish` refuse any other
+  `http://` target before the request (`InsecureTransportError`); a private
+  network without TLS opts in with `SCITEX_ALLOW_INSECURE_HTTP=1`. The refusal
+  names the host, never the token.
+- `TierRateLimiter` without explicit `buckets` reads `SCITEX_API_RATE_BUCKETS`
+  on every check, so a host that builds the limiter once still sees settings
+  changes. Explicit constructor buckets still win.
+
+## [0.5.3] - 2026-11-29
+
+- API-V003 is judged only by the package that owns the plugin. The contract test
+  applies the cwd project's `verb_exceptions:` only to a plugin that project
+  declares under `scitex.apis` (`api_verbs.dictionary_for`); for any other
+  installed plugin (a host checking its admitted leaves, `api list` over
+  installed packages) V003 is skipped, because the leaf's dictionary is not in
+  its wheel and its own CI enforces it. Explicit `verb_exceptions=` and the
+  `PS-SDK-API` audit (repo dictionary) are unchanged.
+
+## [0.5.2] - 2026-11-29
+
+- `ApiOperation(secret_fields=(...))` / `ApiRoute.secret_fields`: fields of
+  the answer's `data` that carry a one-time secret (a minted API key). The SDK
+  never keeps them in a stored idempotent replay, on REST or hosted MCP: a
+  replay answers `<field>: null` and `<field>_redacted: true` (API-I001).
+  Declared in the descriptor and in OpenAPI as `x-scitex-secret-fields`.
+  `api_ops.redact_secrets(op, body)` is the one implementation; a host no
+  longer needs its own idempotency store subclass to keep secrets out of
+  replays.
+- Compatibility: additive. `routes[].secret_fields` is written to the inert
+  descriptor only when non-empty, so a plugin that declares no secrets writes
+  a descriptor byte-identical to 0.5.0's, which every 0.5.x SDK reads. Only a
+  plugin that declares secret fields (the Hub's token routes) needs a reader
+  on 0.5.2 or later.
+
+## [0.5.1] - 2026-11-29
+
+- An anonymous caller refused by the public tier gets a message it can act on:
+  REST 401 `api.unauthenticated`, `api.key_required` and hosted-MCP 403
+  `api.tier_required` now say to create an API key, where (the host's
+  `SCITEX_API_KEYS_URL`, also returned as `link`), and how to send it
+  (`Authorization: Bearer <key>`, an HTTP header for MCP clients). Codes and
+  statuses are unchanged.
+
+## [0.5.0] - 2026-11-29
+
+- `scitex_sdk.app.api_plugin` is now a package of cohesive modules
+  (`_base`, `_validators`, `_descriptors`, `_route`, `_plugin`, `_openapi`,
+  `_discovery`); every public name is re-exported, so imports are unchanged.
+- API-D003: `ApiPlugin.contract` stores the declared contract major, so the
+  installed inert descriptor (`scitex_api.json`) carries it. A host re-checks
+  it at load time (`api_rules.check_contract`, called by
+  `api_serve.admitted_plugins`) and refuses an unsupported major into
+  `REFUSED` with the rule id. A descriptor without the field reads as
+  contract 1. The contract test reports it too.
+- API-O001: OpenAPI `operationId` is `<package>.<resource>.<verb>` for every
+  operation-grammar route (`ApiRoute.operation_id`, set by
+  `ApiOperation.route()`); hand-written routes keep the injective
+  `<id>.<method>.<path>` id. A stored id naming another package, covering two
+  methods, or disagreeing with the derived operation is refused.
+- API-V003: action verbs come from the canonical verb catalogue
+  (`scitex_sdk.app.api_verbs`); synonyms (`verify`, `check`, `search`, ...)
+  are refused with the canonical verb, and any other verb needs a
+  `verb_exceptions:` entry with an inline `# why` in the package's
+  `.scitex/dev/cli-audit-dict.yaml` (the key the scitex-dev CLI audit reads).
+  Reported by the contract test, the `PS-SDK-API` audit and `api list`.
+- `api_urlpatterns` registers literal paths before templated ones, so a
+  collection action declared after the resource's `get` (`projects/validate`
+  vs `projects/{project_id}`) is reachable instead of answering 405.
+- API-V001: a `create` whose result has an `id` answers 201 with
+  `Location: /api/v1/<package>/<resource>/<id>`.
+- Compatibility: descriptors written by this version carry two new keys
+  (`contract`, `routes[].operation_id`), which an SDK older than 0.5.0 refuses
+  as unknown fields. Hosts that read leaf descriptors upgrade first.
+
+Public light compute tier (API contract v1 §12, workstream W4).
+
+- `ApiOperation(exposure=...)` and `AuthScope.exposure`: the public-tier
+  ceiling `public_eligible | member | privileged` (API-K001). The default is
+  `member`; `public=True` implies `public_eligible`; a project-scoped
+  operation can never be `public_eligible`. Carried in the inert descriptor
+  and in OpenAPI as `x-scitex-exposure`.
+- `scitex_sdk.app.api_tier`: the host side of the tier.
+  - `SCITEX_API_PUBLIC_TIER` (API-K008) enables `public_eligible` operations
+    for anonymous callers (or for any key, `requires: "key"`) under a limits
+    profile (`light`, `stats-inline`, `stats-bootstrap`, `figure-inline`,
+    `pdf-compile-public`). Configuration can narrow, never widen past the
+    ceiling.
+  - Priority classes `paid > member > public` from `ApiCaller.tier`
+    (API-Q001); every response carries `SciTeX-Priority-Class` (API-Q002).
+  - Concurrency slots per pool with a reserved paid share (>= 60 %) and a
+    capped public share (<= 20 %); a full pool is 503
+    `api.capacity_deferred` with `Retry-After` (API-Q003).
+  - `TierRateLimiter`: per-class per-minute and per-day buckets keyed by
+    token, or by client IP (IPv6 /64) for anonymous callers (API-H002).
+  - Per-call measurement: wall time, thread CPU time, sampled peak memory,
+    exact `storage_write` flag; `cost_class_exceeded` in the meter event
+    (API-K002/K003). The meter event also carries `priority_class`,
+    `sponsored`, `payer`, `usage_kind` (`public_compute`), `limits_profile`
+    and `user_id`.
+  - `SCITEX_API_ADMISSION.admit(decision, op, caller, request)`: the host's
+    credit gate and promotion-budget check before the handler runs; it may
+    refuse, or degrade the priority class.
+  - A public-class request above its profile's input cap is 413
+    `api.request_too_large`; a tier operation that needs a key answers 401
+    `api.key_required` to anonymous callers.
+- Hosted MCP applies the same public tier as REST: an anonymous session
+  lists and calls exactly the operations the tier opens to anonymous
+  callers (per-operation anonymous caller keyed by client IP), any key may
+  call a tier operation whatever its account tier, every call runs through
+  `run_tiered` (admission, limits, slots, measurement), and `_meta.priority_class`
+  and the meter event carry the tier fields and `user_id`.
+- `ApiCaller.tier`; `ApiCall.tier`, `.priority_class` and `.limits` (the
+  public profile a handler must enforce).
+- `scitex_sdk.testing.api_examples.assert_examples_within_limits` (API-K004).
+- Host hooks given as a dotted path or a class are built once per setting
+  value, not per request, so a dotted `InMemoryIdempotencyStore` keeps its
+  keys (replays used to be silently lost).
+- The served contract suite runs with no public tier and no admission hook,
+  so a leaf whose test settings enable a tier still gets the 401 probes.
+- Anonymous callers are keyed by client IP, so idempotency keys of different
+  anonymous clients never collide.
+
+## [0.4.2] - 2026-11-29
+
+- Add HOSTED MCP (`scitex_sdk.app.api_mcp_http`, API contract v1 §11): the
+  declared operations of the admitted plugins served over MCP Streamable
+  HTTP, for agents that know a URL and a key. It is stateless, answers JSON,
+  handles `initialize`, `ping`, `tools/list` and `tools/call`, and accepts
+  protocol revisions 2025-11-25, 2025-06-18 and 2025-03-26.
+  - Every `tools/call` runs `api_exec.execute`, the REST core. A success
+    carries the REST body as `structuredContent` and `_meta.request_id`. A
+    failure is an `isError` result whose `structuredContent` is the full
+    problem object (API-M003/M004).
+  - `tools/list` is filtered by the caller's scopes and tier (`public` <
+    `member` < `paid`, new `ApiCaller.tier`). A host may raise a tool's tier
+    but not lower it (API-M002).
+  - Authentication goes through a pluggable authenticator with the
+    `SCITEX_API_CALLER` contract. Only Bearer is accepted. A missing or
+    invalid bearer gets a 401 with `WWW-Authenticate` (optionally naming the
+    RFC 9728 resource metadata). Other checks: `Origin` (403), method (405)
+    and `MCP-Protocol-Version` (400).
+  - Django: `mcp_urlpattern()` mounts `api/v1/mcp` with the REST hooks.
+    `protected_resource_metadata()` builds the RFC 9728 document.
+- MCP tools derived from operations now carry `outputSchema` (the REST
+  envelope around the declared response), `title` and behaviour
+  `annotations`.
+
+## [0.4.1] - 2026-11-28
+
+- Add the API INVENTORY (`scitex_sdk.app.api_inventory`): one deterministic
+  listing of every API endpoint and MCP tool, tagged with the API contract v1
+  rule ids it violates (`docs/design/api-contract-v1/01-rules.md`): D001
+  not generated from an operation, D005 dynamic dispatcher, R001-R004 URL
+  grammar / casing / plural / trailing slash, V002 verb in path, A001 no
+  Bearer credential, A004 anonymous write, E001 not problem+json, E003 HTML
+  or login redirect on an API path, T001-T003 tool name / REST<->MCP 1:1 /
+  re-namespaced tool, plus the inventory-only X001 (hub view calls leaf
+  logic).
+  - Per package: `api_click_group(package=...)` gives any leaf CLI
+    `<pkg> api list [--format json|csv|md] [--strict]`: its declared
+    `scitex.apis` operations (checked with `scitex_sdk.testing.api_contract.check_plugin`,
+    the same static rules as the contract test) plus its FastMCP tools.
+  - Global: `aggregate()` composes the per-package listings with a host's
+    Django URLconf (every pattern via `get_resolver()`: methods, credential
+    modes, permission, CSRF exemption, owner hub/leaf, leaf modules a hub view
+    calls), ASGI mounts (`/mcp`, websockets), the hosted MCP aggregate
+    (namespace and owner per tool) and an optional GET-only live probe. Front
+    end: `scitex-sdk api inventory [--django-settings ... --asgi ...
+    --hosted-mcp ... --probe-base ...] --output-dir DIR` writes
+    `inventory.json`, `inventory.csv` and `index.md`.
+- `scitex-sdk api list` lists the SDK's own declaration (`sdk.skills.list`).
+- Contract findings for declared operations come from
+  `scitex_sdk.testing.api_contract.declaration_violations` (the static subset
+  of the contract test and the Dev `PS-SDK-API` audit), so a hand-written
+  plugin is reported as API-D001 exactly as the contract test reports it.
+
+## [0.4.0] - 2026-11-28
+
+API contract v1 enforcement (docs/design/api-contract-v1/, workstream W1).
+
+- **Rule ids on every declaration-time refusal.** `scitex_sdk.app.api_rules`
+  registers the contract rules; the operation layer raises
+  `ApiContractViolation` (an `ApiPluginContractError`) with `.rule`, and the
+  message starts with the id: `[API-R003] clew.data.list: resource 'data' must
+  be a plural noun`. New declaration checks: reserved package names
+  (API-R006), snake_case fields and enum values (API-F001), `<package>.<snake>`
+  error codes (API-E002), page limits ≤ 200 and every `list` paginated
+  (API-G001), a Job schema with `id` and `state` (API-J001), closed rate-class
+  and compute-cost sets (API-H002, API-K001), `module:function` handlers
+  (API-D006), contract major (`build_plugin(..., contract="1")`, API-D003),
+  duplicate tool names (API-T001).
+- **Breaking:** `compute_cost` must be `light|standard|heavy` and `rate_class`
+  `anonymous|standard|search|bulk|interactive` for operation-built plugins; a
+  `list` operation must be paginated.
+- **Public operations** (API-A004): `ApiOperation(public=True)` for a
+  side-effect-free read that is not project-scoped. Served without a
+  credential; a presented-but-invalid bearer is still 401.
+- **Contract test** `scitex_sdk.testing.api_contract`: `assert_contract(PLUGIN)`
+  runs the static rules, MCP 1:1 (API-T002), OpenAPI validity (API-O002), and
+  probes every operation over the real SDK serving path (401/403/405/400
+  problem+json, `X-Request-Id`); `compare(previous, current)` enforces
+  additive-only change (API-C001).
+- **Dev audit rule `PS-SDK-API`**: the same static rules over source
+  declarations (no consumer import); a hand-written plugin reports API-D001.
+- **Legacy-route deprecation headers** (API-H003):
+  `scitex_sdk.app.api_deprecation.LegacyApiDeprecationMiddleware` adds
+  `Deprecation` (RFC 9745), `Sunset` (RFC 8594, beta launch + N months; omitted
+  while `SCITEX_API_BETA_LAUNCH_DATE` is unset) and `Link` headers.
+- A trailing-slash `/api/v1/` path answers a 404 problem naming the canonical
+  path (API-R004); refusals of off-grammar plugins log at ERROR.
+- The SDK's own API is now an operation plugin: entry point `sdk`,
+  `GET /api/v1/sdk/skills` (public, paginated, MCP `sdk_skills_list`). It was
+  previously a hand-written route that the generic host mount refused.
+
+## [0.3.26] - 2026-11-27
+
+- Add the host STORAGE GATE capability: `scitex_sdk.host.storage_budget(request,
+  project)` reads the host's storage/spend report (`StorageBudget`: used, quota,
+  per-file limit, spend level/percent, link) and
+  `require_storage_write(request, project, incoming_sizes=...)` asks the host to
+  admit a write before it happens, raising `StorageRefused` (402 spend controls /
+  413 quota, with the host's `code` and `link`). Hosts implement it through the
+  `SCITEX_STORAGE_GATE` setting (`budget(project_id, request)`,
+  `require_storage_write(project_id, request, *, incoming_sizes)`). A host without
+  a gate answers `CapabilityUnavailable`, so a leaf refuses to write rather than
+  assume it may. Read-only project access is refused (403) before the gate.
+
+- Add the API OPERATION layer (`scitex_sdk.app.api_ops`): a leaf declares
+  `ApiOperation(package, resource, verb, handler, ...)` and the SDK derives the
+  normalised URL `/api/v1/<package>/<resource>[/{<resource>_id}][/<action>]`,
+  the scope `<package>:<resource>:<read|write>`, the MCP tool name
+  `<package>_<resource>_<verb>`, status codes (201 create, 202 job, 204
+  delete), cursor pagination and the project parameter (`owner/slug`), as
+  ordinary `ApiRoute`s of an `ApiPlugin`. `ApiRoute` gains an optional
+  `summary`.
+- Add generic serving (`scitex_sdk.app.api_serve`): one `api_urlpatterns()`
+  line mounts every admitted `scitex.apis` plugin at `api/v1/<id>/` in any
+  Django host, with no plugin-specific host code. Auth, scopes, rate limits,
+  metering and idempotency storage are host hooks (`SCITEX_API_CALLER`,
+  `SCITEX_API_RATE_LIMITER`, `SCITEX_API_METER`,
+  `SCITEX_API_IDEMPOTENCY_STORE`, `SCITEX_API_TRUSTED_DISTRIBUTIONS`). Errors
+  are RFC 9457 problem+json (never HTML or a login redirect); write operations
+  require `Idempotency-Key` and replay; session writes pass CSRF. A plugin off
+  the operation grammar is refused, not mounted.
+- Add the transport-neutral executor (`scitex_sdk.app.api_exec`) and MCP
+  generation (`scitex_sdk.app.api_mcp`): every operation is one FastMCP tool
+  whose input schema is the REST request schema, run through the same
+  executor, so REST and MCP map 1:1.
+
 ## [0.3.25] - 2026-11-20
 
 - Render project pickers and provider metadata in explicitly configured standalone

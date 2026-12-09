@@ -58,6 +58,15 @@
   flex-shrink: 0;
 }
 
+/* Opt-in for standalone apps whose host has no separate branded chrome. */
+[data-stx-app-brand="scitex"] > .stx-app-header::before {
+  content: "";
+  background: url("../../img/scitex-icon-navy-inverted.svg") center / contain no-repeat;
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+}
+
 .stx-app-header__title {
   font-weight: 600;
   font-size: 14px;

@@ -11,6 +11,15 @@
  * file from workspace-shell or standalone-app contexts does nothing until
  * `createPdfViewer()` + `load()` run.
  *
+ * Pages render LAZILY: every page gets a box sized from its viewport at once
+ * (`onPageLayout`), but its raster and text/link layers are drawn only while
+ * the box is within half a viewport of the visible area — nearest first, one
+ * at a time, once a fling has come to rest — and released when it scrolls
+ * away (`onPageRender` fires per render). Rendering all pages and all text
+ * layers up front cost a 16-page paper ~10 s of main-thread work on a laptop
+ * and a minute on a phone. A zoom resizes the boxes in place, so the scroll
+ * position survives it. `eager: true` renders every page (print / export).
+ *
  * Controlled overlay: L1 EMITS pen/region events; the consumer owns the
  * feed and echoes committed marks back via `setMarks`. L1 never
  * auto-creates a mark.
@@ -19,17 +28,36 @@
 import type {
   Mark,
   PdfCoords,
+  PdfPageSurface,
   PdfPalette,
-  PdfRect,
   PdfSource,
   PdfTool,
   PdfViewerApi,
   PdfViewerHooks,
   PdfViewerOptions,
+  PdfViewport,
   PenPoint,
 } from "./types";
+import {
+  canvasBackingSize,
+  containerContentWidth,
+  contentFitScale,
+  penBoundingBox,
+  scrollParent,
+  textExtent,
+} from "./geometry";
+import { drawMark, drawStroke, resolveColor } from "./marks-draw";
+import { cancelled, NearPages } from "./near-pages";
+import { localPoint, pointerToPdf } from "./pen-input";
 
 export * from "./types";
+export {
+  canvasBackingSize,
+  contentBoxWidth,
+  contentFitScale,
+  MAX_CANVAS_PIXELS,
+  MAX_RENDER_PIXEL_RATIO,
+} from "./geometry";
 
 /** Construct an L1 viewer bound to `options.container`. */
 export function createPdfViewer(options: PdfViewerOptions): PdfViewerApi {
@@ -37,17 +65,24 @@ export function createPdfViewer(options: PdfViewerOptions): PdfViewerApi {
 }
 
 // Type-only imports stay inert; PDF.js runtime is loaded only by load().
-import type { PDFDocumentProxy, PageViewport } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy, PageViewport, RenderTask } from "pdfjs-dist";
 import { renderPageLayers } from "./page-layers";
-type PdfjsViewport = PageViewport;
-type PdfjsDocument = PDFDocumentProxy;
+
+/** Pages within this many viewports of the visible area are rendered. */
+const RENDER_MARGIN = 0.5;
 
 interface PageView {
   pageNum: number;
-  viewport: PdfjsViewport;
+  proxy: PDFPageProxy;
+  viewport: PageViewport;
   wrap: HTMLElement;
-  page: HTMLCanvasElement;
-  overlay: HTMLCanvasElement;
+  /** Raster and pen overlay; null while the page is not rendered. */
+  page: HTMLCanvasElement | null;
+  overlay: HTMLCanvasElement | null;
+  /** Scale of the raster on screen; null when not rendered. */
+  renderedScale: number | null;
+  task: RenderTask | null;
+  cleanup: (() => void) | null;
 }
 
 interface DrawState {
@@ -62,46 +97,6 @@ function applyPalette(el: HTMLElement, palette: PdfPalette): void {
   }
 }
 
-/**
- * The width a fit-to-width page may occupy: the container's CONTENT box.
- *
- * ``clientWidth`` INCLUDES the horizontal padding (it excludes borders and the
- * scrollbar only), so dividing by it sizes the page to the PADDED width. The
- * page canvas then overflows the content box by exactly the two paddings and
- * the container scrolls sideways.
- *
- * MEASURED BY scitex-writer at 390x844 (chromium, their PR #396/v2.43.3, the
- * first app to render this primitive on a phone): with
- * ``.pdf-viewer-host { padding: 16px }``, fit-width produced a 382px canvas
- * positioned at x=16 — right edge 398 on a 390px viewport, container
- * scrollWidth 414 > clientWidth 382. They worked around it by deleting the
- * horizontal gutter at phone width. Every adopter would have inherited the
- * same bug, so it is fixed HERE, where the geometry is computed, rather than
- * per consumer.
- *
- * Pure on purpose: the arithmetic is the whole defect, and a pure function is
- * the only form in which it has a test that can fail (`clientWidth` is 0 under
- * jsdom, so a DOM-reading version is untestable in the unit suite).
- */
-export function contentBoxWidth(
-  clientWidth: number,
-  paddingLeft: number,
-  paddingRight: number,
-): number {
-  const content = clientWidth - (paddingLeft + paddingRight);
-  return content > 0 ? content : 0;
-}
-
-/** The container's content-box width, from the live box model. */
-function containerContentWidth(container: HTMLElement): number {
-  const style = getComputedStyle(container);
-  return contentBoxWidth(
-    container.clientWidth,
-    parseFloat(style.paddingLeft) || 0,
-    parseFloat(style.paddingRight) || 0,
-  );
-}
-
 class PdfViewer implements PdfViewerApi {
   private readonly container: HTMLElement;
   private readonly hooks: PdfViewerHooks;
@@ -110,17 +105,18 @@ class PdfViewer implements PdfViewerApi {
   private readonly runtime?: typeof import("pdfjs-dist");
   private readonly textLayer: boolean;
   private readonly linkLayer: boolean;
-  private layerCleanups: Array<() => void> = [];
+  private readonly eager: boolean;
   private marks: Mark[] = [];
   private tool: PdfTool;
   private views: PageView[] = [];
   private draw: DrawState | null = null;
   private destroyed = false;
   private loadEpoch = 0;
-  private renderEpoch = 0;
-  private doc: PdfjsDocument | null = null;
+  private doc: PDFDocumentProxy | null = null;
   private loadedRuntime?: typeof import("pdfjs-dist");
   private interactive = true;
+  private nearPages: NearPages | null = null;
+  private pumping: Promise<void> | null = null;
 
   constructor(options: PdfViewerOptions) {
     this.container = options.container;
@@ -131,6 +127,7 @@ class PdfViewer implements PdfViewerApi {
     this.runtime = options.pdfjs;
     this.textLayer = options.textLayer ?? false;
     this.linkLayer = options.linkLayer ?? false;
+    this.eager = options.eager ?? false;
     if (options.palette) applyPalette(this.container, options.palette);
     if (options.src !== undefined) void this.load(options.src);
   }
@@ -150,53 +147,188 @@ class PdfViewer implements PdfViewerApi {
         ? { url: src.toString() }
         : { data: src };
     const doc = await pdfjs.getDocument(params).promise;
-    if (this.destroyed || epoch !== this.loadEpoch) {
+    const proxies = this.destroyed || epoch !== this.loadEpoch ? null : await Promise.all(
+      Array.from({ length: doc.numPages }, (_, index) => doc.getPage(index + 1)),
+    );
+    if (!proxies || this.destroyed || epoch !== this.loadEpoch) {
       await doc.destroy();
       return;
     }
     const previous = this.doc;
+    this.teardownViews();
     this.doc = doc;
     if (previous) void previous.destroy();
-    await this.renderAll();
+    this.layout(proxies);
+    await this.pump();
   }
 
-  /** (Re)render every page of the loaded document at the current scale. */
-  private async renderAll(): Promise<void> {
-    const doc = this.doc;
-    const epoch = ++this.renderEpoch;
-    if (!doc) return;
-    this.teardownViews();
+  /** One box per page, sized at the current scale; rasters follow the reader. */
+  private layout(proxies: PDFPageProxy[]): void {
     this.container.replaceChildren();
-
-    for (let n = 1; n <= doc.numPages; n++) {
-      const page = await doc.getPage(n);
-      if (this.destroyed || epoch !== this.renderEpoch) return;
-      const viewport = page.getViewport({ scale: this.scale });
-      const view = this.mountPage(n, viewport);
-      const ctx = view.page.getContext("2d");
-      if (ctx) await page.render({ canvasContext: ctx, viewport }).promise;
-      if (this.destroyed || epoch !== this.renderEpoch) return;
-      if (this.textLayer || this.linkLayer) {
-        const cleanup = await renderPageLayers({
-          page, doc, viewport, element: view.wrap, TextLayer: this.loadedRuntime!.TextLayer,
-          text: this.textLayer, links: this.linkLayer,
-          navigate: (target) => this.scrollToPage(target),
-        });
-        if (this.destroyed || epoch !== this.renderEpoch) { cleanup(); return; }
-        this.layerCleanups.push(cleanup);
+    this.views = proxies.map((proxy, index) => {
+      const viewport = proxy.getViewport({ scale: this.scale });
+      const wrap = document.createElement("div");
+      wrap.className = "stx-pdf-page";
+      wrap.style.position = "relative";
+      wrap.style.margin = "0 auto";
+      this.container.append(wrap);
+      return {
+        pageNum: index + 1, proxy, viewport, wrap,
+        page: null, overlay: null, renderedScale: null, task: null, cleanup: null,
+      };
+    });
+    this.sizeViews();
+    this.nearPages = new NearPages(scrollParent(this.container), RENDER_MARGIN, () => {
+      if (!this.eager) {
+        for (const view of this.views) {
+          if (view.renderedScale !== null && !this.nearPages?.near.has(view.pageNum)) this.release(view);
+        }
       }
-      this.hooks.onPageRender?.(n, {
-        width: viewport.width,
-        height: viewport.height,
-        scale: this.scale,
-      }, {
-        element: view.wrap,
-        pdfToViewportPoint: (x, y) => viewport.convertToViewportPoint(x, y),
-        pdfToViewportRect: (rect) => viewport.convertToViewportRectangle(rect),
-        viewportToPdfPoint: (x, y) => viewport.convertToPdfPoint(x, y),
-      });
+      void this.pump();
+    });
+    this.nearPages.watch(this.views.map((view) => view.wrap));
+  }
+
+  /** Size every box for the current scale and report its layout. */
+  private sizeViews(): void {
+    for (const view of this.views) {
+      view.viewport = view.proxy.getViewport({ scale: this.scale });
+      view.wrap.style.width = `${view.viewport.width}px`;
+      view.wrap.style.height = `${view.viewport.height}px`;
+      this.hooks.onPageLayout?.(view.pageNum, this.viewportInfo(view), this.surface(view));
     }
-    this.repaint();
+  }
+
+  private viewportInfo(view: PageView): PdfViewport {
+    return { width: view.viewport.width, height: view.viewport.height, scale: this.scale };
+  }
+
+  private surface(view: PageView): PdfPageSurface {
+    const viewport = view.viewport;
+    return {
+      element: view.wrap,
+      pdfToViewportPoint: (x, y) => viewport.convertToViewportPoint(x, y),
+      pdfToViewportRect: (rect) => viewport.convertToViewportRectangle(rect),
+      viewportToPdfPoint: (x, y) => viewport.convertToPdfPoint(x, y),
+    };
+  }
+
+  /** Render the pages that need it, nearest first, one at a time. */
+  private pump(): Promise<void> {
+    if (this.pumping) return this.pumping;
+    this.pumping = (async () => {
+      while (!this.destroyed) {
+        if (!this.eager) await this.nearPages?.rest();
+        const view = this.nextView();
+        if (!view) break;
+        await this.renderPage(view).catch((error: unknown) => {
+          if ((error as { name?: string })?.name !== "RenderingCancelledException") {
+            console.warn(`[pdf-viewer] page ${view.pageNum} failed to render`, error);
+            this.release(view);
+            view.renderedScale = this.scale; // do not retry this scale in a loop
+          }
+        });
+      }
+    })().finally(() => { this.pumping = null; });
+    return this.pumping;
+  }
+
+  private nextView(): PageView | undefined {
+    const near = this.nearPages?.near;
+    const pending = this.views.filter((view) =>
+      view.renderedScale !== this.scale && (this.eager || near?.has(view.pageNum)));
+    if (pending.length < 2 || this.eager) return pending[0];
+    return pending.sort((a, b) =>
+      this.nearPages!.distance(a.wrap) - this.nearPages!.distance(b.wrap))[0];
+  }
+
+  private async renderPage(view: PageView): Promise<void> {
+    const scale = this.scale;
+    const viewport = view.viewport;
+    const canvas = document.createElement("canvas");
+    // Rendered at the device pixel ratio, displayed at the box's CSS size.
+    const backing = canvasBackingSize(viewport.width, viewport.height,
+      typeof window === "undefined" ? 1 : window.devicePixelRatio);
+    canvas.width = backing.width;
+    canvas.height = backing.height;
+    Object.assign(canvas.style, { display: "block", width: "100%", height: "100%" });
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      view.task = view.proxy.render({
+        canvasContext: ctx,
+        viewport,
+        transform: backing.ratio !== 1 ? [backing.ratio, 0, 0, backing.ratio, 0, 0] : undefined,
+      });
+      this.nearPages?.holdDuringScroll(view.task);
+      try {
+        await view.task.promise;
+      } finally {
+        view.task = null;
+      }
+    }
+    if (!this.current(view, scale)) return;
+    view.cleanup?.();
+    view.cleanup = null;
+    view.page?.remove();
+    view.page = canvas;
+    view.wrap.prepend(canvas);
+    this.ensureOverlay(view);
+    if (this.textLayer || this.linkLayer) {
+      const cleanup = await renderPageLayers({
+        page: view.proxy, doc: this.doc!, viewport, element: view.wrap,
+        TextLayer: this.loadedRuntime!.TextLayer,
+        text: this.textLayer, links: this.linkLayer,
+        navigate: (target) => this.scrollToPage(target),
+        pause: async () => {
+          await this.nearPages?.slice();
+          if (!this.current(view, scale)) throw cancelled();
+        },
+      });
+      if (!this.current(view, scale)) { cleanup(); return; }
+      view.cleanup = cleanup;
+    }
+    view.renderedScale = scale;
+    this.hooks.onPageRender?.(view.pageNum, this.viewportInfo(view), this.surface(view));
+    this.repaintView(view);
+  }
+
+  /** Still worth showing: same document, same scale, and still wanted. */
+  private current(view: PageView, scale: number): boolean {
+    return !this.destroyed && this.views[view.pageNum - 1] === view && this.scale === scale
+      && (this.eager || Boolean(this.nearPages?.near.has(view.pageNum)));
+  }
+
+  /** The pen overlay (a page-sized canvas) exists only once pen input or a mark on the page needs it. */
+  private ensureOverlay(view: PageView): void {
+    if (!view.page || (!view.overlay && !this.interactive && !this.marks.some((mark) => mark.page === view.pageNum))) return;
+    const overlay = view.overlay ?? document.createElement("canvas");
+    overlay.width = view.viewport.width;
+    overlay.height = view.viewport.height;
+    if (!view.overlay) {
+      Object.assign(overlay.style, {
+        position: "absolute", zIndex: "3", inset: "0", width: "100%", height: "100%",
+        touchAction: "none", // let Pointer Events own gestures
+      });
+      view.overlay = overlay;
+      view.wrap.append(overlay);
+      this.bindPointer(view);
+    }
+    // In non-interactive (Read/Review) mode the overlay must not capture
+    // pointer events, so scroll / text-selection reach the page beneath.
+    overlay.style.pointerEvents = this.interactive ? "auto" : "none";
+  }
+
+  /** Drop a page's raster and layers (or its render in flight). */
+  private release(view: PageView): void {
+    view.task?.cancel();
+    view.cleanup?.();
+    view.cleanup = null;
+    view.page?.remove();
+    view.overlay?.remove();
+    view.page = view.overlay = null;
+    view.renderedScale = null;
+    if (this.draw?.view === view) this.draw = null;
+    try { view.proxy.cleanup(); } catch { /* a render is still finishing */ }
   }
 
   getScale(): number {
@@ -205,14 +337,14 @@ class PdfViewer implements PdfViewerApi {
 
   async setScale(scale: number): Promise<void> {
     if (scale <= 0 || !this.doc) return;
-    // Preserve scroll position across the re-render as a height ratio.
-    const ratio =
-      this.container.scrollHeight > 0
-        ? this.container.scrollTop / this.container.scrollHeight
-        : 0;
+    // The boxes resize in place; keep the reading position as a height ratio.
+    const scroller = scrollParent(this.container) ?? document.scrollingElement as HTMLElement | null;
+    const ratio = scroller && scroller.scrollHeight > 0 ? scroller.scrollTop / scroller.scrollHeight : 0;
     this.scale = scale;
-    await this.renderAll();
-    this.container.scrollTop = ratio * this.container.scrollHeight;
+    this.sizeViews();
+    if (scroller) scroller.scrollTop = ratio * scroller.scrollHeight;
+    this.nearPages?.watch(this.views.map((view) => view.wrap));
+    await this.pump();
   }
 
   async fitWidth(): Promise<void> {
@@ -225,75 +357,40 @@ class PdfViewer implements PdfViewerApi {
     if (target > 0 && Number.isFinite(target)) await this.setScale(target);
   }
 
-  scrollToPage(page: number): void {
-    const view = this.views[page - 1];
-    view?.wrap.scrollIntoView({ block: "start" });
+  async fitContentWidth(): Promise<void> {
+    const doc = this.doc;
+    if (!doc || !this.views[0]) return;
+    const page = this.views[0].proxy;
+    const [left, right] = textExtent((await page.getTextContent()).items);
+    const [viewLeft, , viewRight] = page.view;
+    if (!Number.isFinite(left) || right - left > (viewRight - viewLeft) * 0.95) {
+      await this.fitWidth(); // no text, or text already spans the sheet
+      return;
+    }
+    const target = contentFitScale(containerContentWidth(this.container), left - viewLeft, right - viewLeft);
+    if (!(target > 0) || !Number.isFinite(target)) return;
+    await this.setScale(target);
+    // The text block, not the sheet's left margin, starts at the pane's edge.
+    const wrap = this.views[0]?.wrap;
+    if (!wrap) return;
+    const sheetLeft = wrap.getBoundingClientRect().left
+      - this.container.getBoundingClientRect().left + this.container.scrollLeft;
+    this.container.scrollLeft = Math.max(0, sheetLeft + (left - viewLeft) * target - 8);
   }
 
-  private mountPage(pageNum: number, viewport: PdfjsViewport): PageView {
-    const wrap = document.createElement("div");
-    wrap.className = "stx-pdf-page";
-    wrap.style.position = "relative";
-    wrap.style.width = `${viewport.width}px`;
-    wrap.style.height = `${viewport.height}px`;
-    wrap.style.margin = "0 auto";
-
-    const page = document.createElement("canvas");
-    page.width = viewport.width;
-    page.height = viewport.height;
-
-    const overlay = document.createElement("canvas");
-    overlay.width = viewport.width;
-    overlay.height = viewport.height;
-    overlay.style.position = "absolute";
-    overlay.style.zIndex = "3";
-    overlay.style.inset = "0";
-    overlay.style.touchAction = "none"; // let Pointer Events own gestures
-    // In non-interactive (Read/Review) mode the overlay must not capture
-    // pointer events, so scroll / text-selection reach the page beneath.
-    overlay.style.pointerEvents = this.interactive ? "auto" : "none";
-
-    wrap.append(page, overlay);
-    this.container.append(wrap);
-
-    const view: PageView = { pageNum, viewport, wrap, page, overlay };
-    this.bindPointer(view);
-    this.views.push(view);
-    return view;
+  scrollToPage(page: number): void {
+    this.views[page - 1]?.wrap.scrollIntoView({ block: "start" });
   }
 
   // ---- coordinate helpers -------------------------------------------------
 
-  private localPoint(
-    view: PageView,
-    clientX: number,
-    clientY: number,
-  ): { cx: number; cy: number } {
-    const rect = view.overlay.getBoundingClientRect();
-    const cx = ((clientX - rect.left) / rect.width) * view.overlay.width;
-    const cy = ((clientY - rect.top) / rect.height) * view.overlay.height;
-    return { cx, cy };
-  }
-
-  private viewAt(clientX: number, clientY: number): PageView | null {
-    for (const view of this.views) {
-      const rect = view.overlay.getBoundingClientRect();
-      if (
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top &&
-        clientY <= rect.bottom
-      ) {
-        return view;
-      }
-    }
-    return null;
-  }
-
   getCoords(clientX: number, clientY: number): PdfCoords | null {
-    const view = this.viewAt(clientX, clientY);
+    const view = this.views.find((candidate) => {
+      const rect = candidate.wrap.getBoundingClientRect();
+      return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+    });
     if (!view) return null;
-    const { cx, cy } = this.localPoint(view, clientX, clientY);
+    const { cx, cy } = localPoint(view, clientX, clientY);
     const [pdfX, pdfY] = view.viewport.convertToPdfPoint(cx, cy);
     return { page: view.pageNum, pdfX, pdfY };
   }
@@ -301,53 +398,36 @@ class PdfViewer implements PdfViewerApi {
   // ---- pen input ----------------------------------------------------------
 
   private bindPointer(view: PageView): void {
-    view.overlay.addEventListener("pointerdown", (e) => this.onDown(view, e));
-    view.overlay.addEventListener("pointermove", (e) => this.onMove(view, e));
-    view.overlay.addEventListener("pointerup", () => this.onUp(view));
-    view.overlay.addEventListener("pointercancel", () => (this.draw = null));
-  }
-
-  private toPdf(view: PageView, e: PointerEvent): PenPoint {
-    const { cx, cy } = this.localPoint(view, e.clientX, e.clientY);
-    const [x, y] = view.viewport.convertToPdfPoint(cx, cy);
-    return e.pressure ? { x, y, pressure: e.pressure } : { x, y };
+    const overlay = view.overlay!;
+    overlay.addEventListener("pointerdown", (e) => this.onDown(view, e));
+    overlay.addEventListener("pointermove", (e) => this.onMove(view, e));
+    overlay.addEventListener("pointerup", () => this.onUp(view));
+    overlay.addEventListener("pointercancel", () => (this.draw = null));
   }
 
   private onDown(view: PageView, e: PointerEvent): void {
     if (!this.interactive) return;
-    view.overlay.setPointerCapture(e.pointerId);
-    this.draw = { view, tool: this.tool, points: [this.toPdf(view, e)] };
+    view.overlay?.setPointerCapture(e.pointerId);
+    this.draw = { view, tool: this.tool, points: [pointerToPdf(view, e)] };
   }
 
   private onMove(view: PageView, e: PointerEvent): void {
     if (!this.draw || this.draw.view !== view) return;
-    const pt = this.toPdf(view, e);
+    const pt = pointerToPdf(view, e);
     if (this.draw.tool === "freehand") this.draw.points.push(pt);
     else this.draw.points[1] = pt; // shape tools: [start, current]
-    this.repaint();
+    this.repaintView(view);
   }
 
   private onUp(view: PageView): void {
     if (!this.draw || this.draw.view !== view) return;
     const { tool, points } = this.draw;
     this.draw = null;
-    if (points.length < 2) {
-      this.repaint();
-      return;
+    if (points.length >= 2) {
+      this.hooks.onPenInput?.({ page: view.pageNum, tool, path: points });
+      if (tool === "rect") this.hooks.onRegionSelect?.(penBoundingBox(view.pageNum, points));
     }
-    this.hooks.onPenInput?.({ page: view.pageNum, tool, path: points });
-    if (tool === "rect") {
-      this.hooks.onRegionSelect?.(this.bbox(view.pageNum, points));
-    }
-    this.repaint();
-  }
-
-  private bbox(page: number, pts: PenPoint[]): PdfRect {
-    const xs = pts.map((p) => p.x);
-    const ys = pts.map((p) => p.y);
-    const x = Math.min(...xs);
-    const y = Math.min(...ys);
-    return { page, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+    this.repaintView(view);
   }
 
   // ---- overlay rendering --------------------------------------------------
@@ -360,7 +440,8 @@ class PdfViewer implements PdfViewerApi {
     this.interactive = enabled;
     if (!enabled) this.draw = null; // cancel any in-progress stroke
     for (const view of this.views) {
-      view.overlay.style.pointerEvents = enabled ? "auto" : "none";
+      if (view.overlay) view.overlay.style.pointerEvents = enabled ? "auto" : "none";
+      else this.ensureOverlay(view);
     }
     this.repaint(); // marks keep rendering; only the live pen preview clears
   }
@@ -368,6 +449,7 @@ class PdfViewer implements PdfViewerApi {
   setMarks(marks: Mark[]): void {
     this.marks = marks.map((m) => ({ ...m }));
     this.hooks.onMarksChange?.(this.getMarks());
+    for (const view of this.views) if (!view.overlay) this.ensureOverlay(view);
     this.repaint();
   }
 
@@ -379,130 +461,28 @@ class PdfViewer implements PdfViewerApi {
     applyPalette(this.container, palette);
   }
 
-  private resolveColor(color: string | undefined): string {
-    const fallback = "#d32f2f";
-    if (!color) return fallback;
-    const m = color.match(/^var\((--[\w-]+)\)$/);
-    if (!m) return color;
-    const resolved = getComputedStyle(this.container)
-      .getPropertyValue(m[1])
-      .trim();
-    return resolved || fallback;
-  }
-
   private repaint(): void {
-    for (const view of this.views) {
-      const ctx = view.overlay.getContext("2d");
-      if (!ctx) continue;
-      ctx.clearRect(0, 0, view.overlay.width, view.overlay.height);
-      for (const mark of this.marks) {
-        if (mark.page === view.pageNum) this.drawMark(ctx, view, mark);
-      }
-      if (this.draw && this.draw.view === view) {
-        this.drawStroke(ctx, view, this.draw.tool, this.draw.points, undefined);
-      }
+    for (const view of this.views) this.repaintView(view);
+  }
+
+  private repaintView(view: PageView): void {
+    const ctx = view.overlay?.getContext("2d");
+    if (!ctx || !view.overlay) return;
+    ctx.clearRect(0, 0, view.overlay.width, view.overlay.height);
+    const toViewport = (p: PenPoint) =>
+      view.viewport.convertToViewportPoint(p.x, p.y) as [number, number];
+    for (const mark of this.marks) {
+      if (mark.page === view.pageNum) drawMark(ctx, toViewport, mark, resolveColor(this.container, mark.color));
     }
-  }
-
-  private vp(view: PageView, p: PenPoint): [number, number] {
-    const [x, y] = view.viewport.convertToViewportPoint(p.x, p.y);
-    return [x, y];
-  }
-
-  private drawMark(
-    ctx: CanvasRenderingContext2D,
-    view: PageView,
-    mark: Mark,
-  ): void {
-    const pts: PenPoint[] =
-      mark.path ??
-      (mark.rect
-        ? [
-            { x: mark.rect.x, y: mark.rect.y },
-            { x: mark.rect.x + mark.rect.w, y: mark.rect.y + mark.rect.h },
-          ]
-        : []);
-    if (pts.length) this.drawStroke(ctx, view, mark.tool, pts, mark.color);
-  }
-
-  private drawStroke(
-    ctx: CanvasRenderingContext2D,
-    view: PageView,
-    tool: PdfTool,
-    pts: PenPoint[],
-    color: string | undefined,
-  ): void {
-    const c = this.resolveColor(color);
-    ctx.save();
-    ctx.strokeStyle = c;
-    ctx.fillStyle = c;
-    ctx.lineWidth = 2;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-
-    if (tool === "freehand") {
-      ctx.beginPath();
-      pts.forEach((p, i) => {
-        const [x, y] = this.vp(view, p);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    } else if (pts.length >= 2) {
-      const [x0, y0] = this.vp(view, pts[0]);
-      const [x1, y1] = this.vp(view, pts[pts.length - 1]);
-      const w = x1 - x0;
-      const h = y1 - y0;
-      if (tool === "highlight") {
-        ctx.globalAlpha = 0.3;
-        ctx.fillRect(x0, y0, w, h);
-      } else if (tool === "rect") {
-        ctx.strokeRect(x0, y0, w, h);
-      } else if (tool === "circle") {
-        ctx.beginPath();
-        ctx.ellipse(
-          x0 + w / 2,
-          y0 + h / 2,
-          Math.abs(w / 2),
-          Math.abs(h / 2),
-          0,
-          0,
-          2 * Math.PI,
-        );
-        ctx.stroke();
-      } else if (tool === "arrow") {
-        this.drawArrow(ctx, x0, y0, x1, y1);
-      }
+    if (this.draw && this.draw.view === view) {
+      drawStroke(ctx, toViewport, this.draw.tool, this.draw.points, resolveColor(this.container, undefined));
     }
-    ctx.restore();
-  }
-
-  private drawArrow(
-    ctx: CanvasRenderingContext2D,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-  ): void {
-    const head = 10;
-    const angle = Math.atan2(y1 - y0, x1 - x0);
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.lineTo(
-      x1 - head * Math.cos(angle - Math.PI / 6),
-      y1 - head * Math.sin(angle - Math.PI / 6),
-    );
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(
-      x1 - head * Math.cos(angle + Math.PI / 6),
-      y1 - head * Math.sin(angle + Math.PI / 6),
-    );
-    ctx.stroke();
   }
 
   private teardownViews(): void {
-    for (const cleanup of this.layerCleanups.splice(0)) cleanup();
+    this.nearPages?.disconnect();
+    this.nearPages = null;
+    for (const view of this.views) this.release(view);
     this.views = [];
     this.draw = null;
   }
@@ -510,10 +490,9 @@ class PdfViewer implements PdfViewerApi {
   destroy(): void {
     this.destroyed = true;
     this.loadEpoch++;
-    this.renderEpoch++;
+    this.teardownViews();
     if (this.doc) void this.doc.destroy();
     this.doc = null;
-    this.teardownViews();
     this.marks = [];
     this.container.replaceChildren();
   }
