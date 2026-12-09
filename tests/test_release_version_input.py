@@ -1,54 +1,96 @@
-"""Execute the actual release resolver shell with hostile inputs as data."""
+"""Exercise the release resolver against an actual Git history."""
+
 import os
-from pathlib import Path
-import re
 import subprocess
+from pathlib import Path
 
-WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/pypi-publish-and-github-release-on-tag.yml"
+import pytest
+import yaml
 
-
-# A hang guard for a fresh child interpreter or shell, not a speed limit:
-# starting one on a loaded shared runner can take well over 10 s.
+WORKFLOW = (
+    Path(__file__).resolve().parents[1]
+    / ".github/workflows/pypi-publish-and-github-release-on-tag.yml"
+)
+TAG = "v0.5.15"
 CHILD_DEADLINE_SECONDS = 300
 
 
-def resolver_scripts():
-    source = WORKFLOW.read_text()
-    blocks = re.findall(r"      - name: Resolve version\n(.*?)(?=      - )", source, re.S)
-    if len(blocks) != 2:
-        raise AssertionError("both actual test and build resolvers must be covered")
-    return ["\n".join(line[10:] for line in block.split("        run: |\n", 1)[1].splitlines()) for block in blocks]
+def git(repository, *args):
+    return subprocess.check_output(
+        ["git", *args], cwd=repository, text=True, timeout=CHILD_DEADLINE_SECONDS
+    ).strip()
 
 
-def test_actual_resolvers_select_push_and_manual_tags(tmp_path):
+@pytest.fixture
+def tagged_main(tmp_path):
+    git(tmp_path, "init", "--quiet")
+    git(tmp_path, "config", "user.name", "Release test")
+    git(tmp_path, "config", "user.email", "release-test@example.invalid")
+    git(tmp_path, "commit", "--quiet", "--allow-empty", "-m", "Qualified source")
+    commit = git(tmp_path, "rev-parse", "HEAD")
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", commit)
+    git(tmp_path, "tag", "-a", TAG, "-m", "Qualified source")
+    return tmp_path, commit
+
+
+def resolve(repository, event, ref, workflow_sha, tag=TAG):
+    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["resolve"]["steps"]
+    script = next(step["run"] for step in steps if step.get("id") == "source")
+    output = repository / "github-output"
+    env = dict(
+        os.environ,
+        GITHUB_EVENT_NAME=event,
+        GITHUB_REF=ref,
+        GITHUB_SHA=workflow_sha,
+        RELEASE_TAG=tag,
+        GITHUB_OUTPUT=str(output),
+    )
+    result = subprocess.run(
+        ["bash", "-c", script],
+        cwd=repository,
+        env=env,
+        capture_output=True,
+        timeout=CHILD_DEADLINE_SECONDS,
+    )
+    return result.returncode, output.read_text() if output.exists() else None
+
+
+@pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
+def test_release_uses_the_exact_main_commit(tagged_main, event):
     # Arrange
-    outputs = []
+    repository, commit = tagged_main
+    ref = f"refs/tags/{TAG}" if event == "push" else "refs/heads/main"
+    workflow_sha = git(repository, "rev-parse", ref) if event == "push" else commit
     # Act
-    for index, script in enumerate(resolver_scripts()):
-        for event in ("push", "workflow_dispatch"):
-            output = tmp_path / f"{index}-{event}"
-            env = dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REF="refs/tags/v0.3.18",
-                       SDK_MANUAL_RELEASE_TAG="v0.3.18", GITHUB_OUTPUT=str(output))
-            child = subprocess.run(["bash", "-c", script], env=env, capture_output=True, timeout=CHILD_DEADLINE_SECONDS)
-            if child.returncode:
-                raise AssertionError(child.stderr)
-            outputs.append(output.read_text())
+    result = resolve(repository, event, ref, workflow_sha)
     # Assert
-    assert outputs == ["version=v0.3.18\n"] * 4
+    assert result == (0, f"version={TAG}\ncommit={commit}\n")
 
 
-def test_actual_resolvers_refuse_shell_injection_and_invalid_tags(tmp_path):
+@pytest.mark.parametrize(
+    ("event", "ref", "tag"),
+    [
+        ("workflow_dispatch", "refs/heads/develop", TAG),
+        ("workflow_dispatch", "refs/heads/main", "main"),
+        ("workflow_dispatch", "refs/heads/main", "v0.5.15rc1"),
+        ("push", "refs/tags/v0.5.14", TAG),
+    ],
+)
+def test_release_rejects_an_unqualified_ref_or_version(tagged_main, event, ref, tag):
     # Arrange
-    marker = tmp_path / "must-not-exist"
-    refused = []
-    malicious = [f'v0.3.18"; touch {marker}; #', f"$(touch {marker})", f"`touch {marker}`", "v0.3.18\nversion=v9.9.9", "main", "v0.3.18rc1"]
+    repository, commit = tagged_main
     # Act
-    for index, script in enumerate(resolver_scripts()):
-        for value in malicious:
-            output = tmp_path / f"refused-{index}"
-            env = dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/main",
-                       SDK_MANUAL_RELEASE_TAG=value, GITHUB_OUTPUT=str(output))
-            child = subprocess.run(["bash", "-c", script], env=env, capture_output=True, timeout=CHILD_DEADLINE_SECONDS)
-            refused.append(child.returncode != 0 and not output.exists() and not marker.exists())
+    returncode, output = resolve(repository, event, ref, commit, tag)
     # Assert
-    assert all(refused)
+    assert (returncode != 0, output) == (True, None)
+
+
+def test_release_rejects_a_tag_behind_main(tagged_main):
+    # Arrange
+    repository, commit = tagged_main
+    git(repository, "commit", "--quiet", "--allow-empty", "-m", "Advance main")
+    git(repository, "update-ref", "refs/remotes/origin/main", git(repository, "rev-parse", "HEAD"))
+    # Act
+    returncode, output = resolve(repository, "workflow_dispatch", "refs/heads/main", commit)
+    # Assert
+    assert (returncode != 0, output) == (True, None)

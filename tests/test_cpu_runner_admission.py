@@ -38,12 +38,22 @@ def test_cpu_jobs_require_admission_and_the_quarantine_aware_pool(filename, job_
         True, DESTINATION)
 
 
-def test_publication_dependencies_are_preserved():
+def test_publication_requires_admission_and_exact_source():
     # Arrange
     path = WORKFLOWS / 'pypi-publish-and-github-release-on-tag.yml'
     # Act
     jobs = yaml.safe_load(path.read_text())['jobs']
     # Assert
-    assert (jobs['build']['needs'], jobs['release']['needs'], jobs['publish']['needs']) == (
-        ['test', 'frontend', 'runner-admission'],
-        ['build', 'publish', 'runner-admission'], 'build')
+    assert (
+        jobs['build']['needs'],
+        jobs['release']['needs'],
+        jobs['publish']['needs'],
+        jobs['authorize-publication']['needs'],
+        jobs['authorize-publication']['if'],
+    ) == (
+        ['resolve', 'test', 'frontend', 'runner-admission'],
+        ['resolve', 'build', 'publish', 'runner-admission'],
+        ['build', 'authorize-publication'],
+        ['resolve', 'runner-admission'],
+        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+    )
