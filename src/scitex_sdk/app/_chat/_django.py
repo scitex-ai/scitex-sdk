@@ -16,23 +16,21 @@ Usage::
 from __future__ import annotations
 
 import json
-
-import scitex_logging as slogging
+from django.middleware.csrf import get_token
 
 try:
     from django.http import JsonResponse, StreamingHttpResponse
     from django.urls import path
-    from django.views.decorators.csrf import csrf_exempt
+    from django.views.decorators.csrf import csrf_protect
     from django.views.decorators.http import require_http_methods
 except ImportError as exc:
     raise ImportError(
         "scitex_sdk.app._chat._django needs django: pip install scitex-sdk[all]"
     ) from exc
 
+from ._destination import configured_destination
 from ._sse import sse_keepalive_wrap
 from ._stream import stream_chat
-
-log = slogging.getLogger(__name__)
 
 # Default system prompt — apps can override via request body
 _DEFAULT_SYSTEM = (
@@ -41,7 +39,23 @@ _DEFAULT_SYSTEM = (
 )
 
 
-@csrf_exempt
+@csrf_protect
+@require_http_methods(["GET"])
+def chat_destination_view(request):
+    """Disclose the exact configured destination before a prompt is sent."""
+    try:
+        destination = configured_destination()
+    except ValueError:
+        response = JsonResponse({"error": "AI destination is not configured."}, status=503)
+    else:
+        response = JsonResponse(
+            {"destination": destination.as_dict(), "csrf_token": get_token(request)}
+        )
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@csrf_protect
 @require_http_methods(["POST"])
 def chat_stream_view(request):
     """SSE streaming chat endpoint.
@@ -52,7 +66,7 @@ def chat_stream_view(request):
             "prompt": "user message",
             "history": [{"role": "user", "content": "..."}, ...],
             "system_prompt": "optional override",
-            "model": "optional model override",
+            "destination_id": "id from the destination endpoint",
             "context": {}
         }
 
@@ -63,27 +77,29 @@ def chat_stream_view(request):
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-    prompt = data.get("prompt", "").strip()
-    if not prompt:
+    if not isinstance(data, dict):
+        return JsonResponse({"error": "Invalid JSON payload"}, status=400)
+    prompt = data.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
         return JsonResponse({"error": "prompt required"}, status=400)
 
-    history = data.get("history", [])
-    system_prompt = data.get("system_prompt", _DEFAULT_SYSTEM)
-    model = data.get("model")
-
     try:
-        events = stream_chat(
-            prompt,
-            history=history,
-            system_prompt=system_prompt,
-            model=model,
+        destination = configured_destination()
+    except ValueError:
+        return JsonResponse({"error": "AI destination is not configured."}, status=503)
+    if not destination.matches(data.get("destination_id")):
+        return JsonResponse(
+            {"error": "AI destination changed. Review it before sending again."},
+            status=409,
         )
-        generator = sse_keepalive_wrap(events)
-    except ImportError as e:
-        return JsonResponse({"error": str(e)}, status=503)
-    except Exception as e:
-        log.exception("Chat stream setup failed")
-        return JsonResponse({"error": str(e)}, status=500)
+
+    events = stream_chat(
+        prompt.strip(),
+        history=data.get("history"),
+        system_prompt=data.get("system_prompt", _DEFAULT_SYSTEM),
+        destination=destination,
+    )
+    generator = sse_keepalive_wrap(events)
 
     response = StreamingHttpResponse(generator, content_type="text/event-stream")
     response["Cache-Control"] = "no-cache"
@@ -112,6 +128,7 @@ from ._session_views import (
 # guessed.
 
 chat_stream_urlpatterns = [
+    path("api/chat/destination", chat_destination_view, name="scitex-chat-destination"),
     path("api/chat/stream", chat_stream_view, name="scitex-chat-stream"),
 ]
 

@@ -4,6 +4,9 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- Enable SDK-owned AI chat in standalone workspace apps. The assistant shows the provider, model and API endpoint before sending.
+- Reject stale destination confirmations and provider redirects. Configure the standalone provider, model and API base explicitly through `SCITEX_APP_LLM_*`.
+
 ## [0.5.15] - 2026-12-09
 
 - Check standalone server processes without interrupting them on Windows. The

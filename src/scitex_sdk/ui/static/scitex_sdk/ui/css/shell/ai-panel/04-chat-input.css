@@ -54,6 +54,11 @@
   display: none;
 }
 
+.stx-shell-ai-send--standalone {
+  display: block;
+  align-self: flex-end;
+}
+
 /* Mic button — inside the input box */
 .stx-shell-ai-mic {
   flex-shrink: 0;
