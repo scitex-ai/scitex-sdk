@@ -6,6 +6,13 @@
   const messages = document.getElementById("stx-shell-ai-messages");
   if (!badge || !input || !send || !messages) return;
 
+  const status = badge.closest("[data-ai-status]");
+  const plan = status?.querySelector("[data-ai-plan]");
+  const planName = plan?.querySelector("[data-ai-plan-name]");
+  const setRequestState = (state) => {
+    if (status) status.dataset.requestState = state;
+  };
+
   let route;
   let history = [];
   let sending = false;
@@ -13,17 +20,28 @@
   async function loadDestination() {
     route = undefined;
     send.disabled = true;
-    badge.textContent = "Checking AI destination…";
+    badge.textContent = "";
+    if (status) status.dataset.routeState = "checking";
+    if (plan) plan.hidden = true;
     try {
       const response = await fetch(destinationUrl, { cache: "no-store" });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
+      if (plan && planName && typeof data.planned_destination === "string") {
+        planName.textContent = data.planned_destination;
+        plan.hidden = !data.planned_destination;
+      }
+      if (!response.ok || !data.destination?.id) {
+        badge.textContent = "Check the app server configuration.";
+        if (status) status.dataset.routeState = "unavailable";
+        return;
+      }
       const { provider, model, api_base: endpoint } = data.destination;
       badge.textContent = `${provider} · ${model} · ${endpoint}`;
+      if (status) status.dataset.routeState = "configured";
       route = data;
-      send.disabled = false;
+      send.disabled = sending;
     } catch {
-      badge.textContent = "AI destination unavailable. Check the app server configuration.";
+      if (status) status.dataset.routeState = "unavailable";
     }
   }
 
@@ -39,8 +57,13 @@
 
   async function submit() {
     const prompt = input.value.trim();
-    if (!route || sending || !prompt) return;
+    if (sending || !prompt) return;
+    if (!route) {
+      setRequestState("blocked");
+      return;
+    }
     sending = true;
+    setRequestState("sending");
     send.disabled = true;
     try {
       const response = await fetch(streamUrl, {
@@ -86,8 +109,10 @@
         await reader.cancel();
       }
       if (!completed) throw new Error("The AI response ended early.");
+      setRequestState("succeeded");
       history.push({ role: "user", content: prompt }, { role: "assistant", content: reply.textContent });
     } catch (error) {
+      setRequestState("failed");
       addMessage("error", error.message);
     } finally {
       sending = false;

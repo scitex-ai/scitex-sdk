@@ -244,3 +244,39 @@
     font-size: 18px;
   }
 }
+
+.stx-assistant-status {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.25rem 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary, currentColor);
+}
+
+.stx-assistant-status [data-route-label],
+.stx-assistant-status [data-request-label] {
+  display: none;
+}
+
+.stx-assistant-status[data-route-state="checking"] [data-route-label="checking"],
+.stx-assistant-status[data-route-state="configured"] [data-route-label="configured"],
+.stx-assistant-status[data-route-state="unavailable"] [data-route-label="unavailable"],
+.stx-assistant-status[data-request-state="idle"] [data-request-label="idle"],
+.stx-assistant-status[data-request-state="blocked"] [data-request-label="blocked"],
+.stx-assistant-status[data-request-state="sending"] [data-request-label="sending"],
+.stx-assistant-status[data-request-state="succeeded"] [data-request-label="succeeded"],
+.stx-assistant-status[data-request-state="failed"] [data-request-label="failed"] {
+  display: block;
+}
+
+.stx-assistant-status [data-route-label],
+.stx-assistant-status [data-request-label="blocked"],
+.stx-assistant-status [data-request-label="failed"] {
+  font-weight: 600;
+}
+
+.stx-assistant-status [data-ai-plan]:not([hidden]) {
+  display: block;
+}

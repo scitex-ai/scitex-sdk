@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- Show the configured or planned AI destination and the latest request outcome in the shared assistant panel.
+
 ## [0.5.16] - 2026-12-10
 
 - Enable SDK-owned AI chat in standalone workspace apps. The assistant shows the provider, model and API endpoint before sending.

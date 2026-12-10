@@ -198,3 +198,30 @@ msgstr "キーボードショートカット (Alt+/)"
 
 msgid "Click a file to open"
 msgstr "クリックしてファイルを開く"
+
+msgid "Checking AI destination…"
+msgstr "AI接続先を確認中…"
+
+msgid "Configured AI destination"
+msgstr "設定されているAI接続先"
+
+msgid "AI destination unavailable"
+msgstr "AI接続先を利用できません"
+
+msgid "No request sent in this panel"
+msgstr "このパネルからの送信はまだありません"
+
+msgid "Last attempt blocked before sending"
+msgstr "前回は送信前に停止しました"
+
+msgid "Waiting for AI response…"
+msgstr "AIの応答を待っています…"
+
+msgid "Last request succeeded"
+msgstr "直近のリクエストは成功しました"
+
+msgid "Last request failed"
+msgstr "直近のリクエストは失敗しました"
+
+msgid "Planned AI destination"
+msgstr "接続予定のAI"

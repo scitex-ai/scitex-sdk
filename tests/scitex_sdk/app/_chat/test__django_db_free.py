@@ -53,7 +53,7 @@ if not settings.configured:
 
 from django.test import RequestFactory  # noqa: E402
 
-from scitex_sdk.app._chat._django import chat_stream_view  # noqa: E402
+from scitex_sdk.app._chat._django import chat_destination_view, chat_stream_view  # noqa: E402
 from scitex_sdk.app._chat._session_views import session_list_view  # noqa: E402
 
 
@@ -141,3 +141,19 @@ def test_a_session_view_DOES_hit_the_database():
 
 
 # EOF
+
+
+def test_an_unconfigured_route_exposes_only_the_planned_label(monkeypatch):
+    # Arrange
+    monkeypatch.delenv("SCITEX_APP_LLM_API_BASE", raising=False)
+    monkeypatch.setenv("SCITEX_APP_LLM_PLANNED_DESTINATION", " Qwen 4.0 / TSUBAME ")
+    # Act
+    response = chat_destination_view(RequestFactory().get("/api/chat/destination"))
+    # Assert
+    assert (response.status_code, json.loads(response.content)) == (
+        503,
+        {
+            "error": "AI destination is not configured.",
+            "planned_destination": "Qwen 4.0 / TSUBAME",
+        },
+    )
