@@ -21,7 +21,10 @@
     route = undefined;
     send.disabled = true;
     badge.textContent = "";
-    if (status) status.dataset.routeState = "checking";
+    if (status) {
+      status.dataset.routeState = "checking";
+      delete status.dataset.healthState;
+    }
     if (plan) plan.hidden = true;
     try {
       const response = await fetch(destinationUrl, { cache: "no-store" });
@@ -37,7 +40,10 @@
       }
       const { provider, model, api_base: endpoint } = data.destination;
       badge.textContent = `${provider} · ${model} · ${endpoint}`;
-      if (status) status.dataset.routeState = "configured";
+      if (status) {
+        status.dataset.routeState = "configured";
+        if (typeof data.health === "string") status.dataset.healthState = data.health;
+      }
       route = data;
       send.disabled = sending;
     } catch {

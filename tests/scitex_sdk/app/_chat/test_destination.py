@@ -61,3 +61,65 @@ def test_assistant_does_not_follow_redirects(inference_server, monkeypatch):
     list(chat.stream_chat("test", destination=destination))
     # Assert
     assert requests == [("/redirect/chat/completions", "qwen-test", None)]
+
+
+@pytest.fixture
+def health_server():
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append((self.path, self.headers.get("Authorization")))
+            if self.path == "/redirect/health":
+                self.send_response(302)
+                self.send_header("Location", "/unexpected")
+                self.end_headers()
+            elif self.path.endswith("/health"):
+                self.send_response(200)
+                self.end_headers()
+            elif self.path == "/denied/v1/models":
+                self.send_response(401)
+                self.end_headers()
+            else:
+                model_id = "other-model" if self.path == "/different/v1/models" else "qwen-test"
+                body = json.dumps({"data": [{"id": model_id}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}", requests
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.parametrize(
+    ("prefix", "expected_status", "paths"),
+    [
+        ("", "healthy", ["/health", "/v1/models"]),
+        ("/different", "model-mismatch", ["/different/health", "/different/v1/models"]),
+        ("/denied", "access-denied", ["/denied/health", "/denied/v1/models"]),
+        ("/redirect", "unavailable", ["/redirect/health"]),
+    ],
+)
+def test_configured_vllm_health_and_model_check(
+    health_server, monkeypatch, prefix, expected_status, paths
+):
+    # Arrange
+    base, requests = health_server
+    destination = chat.ChatDestination("TSUBAME", "qwen-test", f"{base}{prefix}/v1")
+    monkeypatch.setenv("SCITEX_APP_LLM_HEALTH_CHECK", "vllm")
+    monkeypatch.setenv("SCITEX_APP_LLM_API_KEY", "fixture-token")
+    monkeypatch.setenv("OPENAI_API_KEY", "unrelated-token")
+    # Act
+    result = chat.configured_health_status(destination)
+    # Assert
+    assert (result, requests) == (
+        expected_status,
+        [(path, "Bearer fixture-token") for path in paths],
+    )

@@ -29,6 +29,7 @@ except ImportError as exc:
     ) from exc
 
 from ._destination import configured_destination, planned_destination
+from ._health import configured_health_status
 from ._sse import sse_keepalive_wrap
 from ._stream import stream_chat
 
@@ -51,9 +52,10 @@ def chat_destination_view(request):
             detail["planned_destination"] = planned
         response = JsonResponse(detail, status=503)
     else:
-        response = JsonResponse(
-            {"destination": destination.as_dict(), "csrf_token": get_token(request)}
-        )
+        detail = {"destination": destination.as_dict(), "csrf_token": get_token(request)}
+        if health := configured_health_status(destination):
+            detail["health"] = health
+        response = JsonResponse(detail)
     response["Cache-Control"] = "no-store"
     return response
 

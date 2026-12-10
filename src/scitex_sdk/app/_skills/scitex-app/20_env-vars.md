@@ -61,6 +61,7 @@ export DJANGO_DEBUG="false"
 | `SCITEX_APP_LLM_API_BASE` | Chat-completions API base URL, including its version path | Required |
 | `SCITEX_APP_LLM_API_KEY` | Token for the configured endpoint if it requires one | Unset |
 | `SCITEX_APP_LLM_PLANNED_DESTINATION` | Public label shown when the assistant has no usable destination configuration | Unset |
+| `SCITEX_APP_LLM_HEALTH_CHECK` | Set to `vllm` to check the configured server with `GET /health` and `GET /v1/models` from the app server | Unset |
 
 ```bash
 export SCITEX_APP_LLM_PROVIDER="TSUBAME"
