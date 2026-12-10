@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- Check explicitly configured vLLM routes with the official health and model-list APIs and show the result beside the AI destination.
+
 - Show the configured or planned AI destination and the latest request outcome in the shared assistant panel.
 
 ## [0.5.16] - 2026-12-10
