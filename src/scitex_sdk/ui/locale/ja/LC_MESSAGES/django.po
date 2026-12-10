@@ -225,3 +225,21 @@ msgstr "直近のリクエストは失敗しました"
 
 msgid "Planned AI destination"
 msgstr "接続予定のAI"
+
+msgid "Endpoint reachable · configured model listed"
+msgstr "接続確認済み · 設定モデルを確認"
+
+msgid "AI health check failed"
+msgstr "AI接続先の稼働確認に失敗しました"
+
+msgid "AI health check authorization failed"
+msgstr "AI接続先の稼働確認で認証に失敗しました"
+
+msgid "The endpoint does not list the configured model"
+msgstr "接続先の一覧に設定モデルがありません"
+
+msgid "The vLLM health check requires a /v1 API base"
+msgstr "vLLMの稼働確認にはAPIベースの末尾に /v1 が必要です"
+
+msgid "The endpoint returned an invalid model list"
+msgstr "接続先から有効なモデル一覧を取得できませんでした"
