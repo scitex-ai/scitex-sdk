@@ -84,6 +84,23 @@ def _render_source(source, context):
     return engines["django"].from_string(source).template.render(Context(context))
 
 
+def test_project_app_header_uses_the_shared_picker_and_installed_assets():
+    from django.test import override_settings
+
+    source = '{% include "scitex_sdk/ui/project_app_header.html" %}'
+    context = {
+        "app_header_title": "SERI & Results",
+        "app_header_project": "owner/issue",
+        "app_header_navigate": "/apps/magazine/?project={id}",
+    }
+    with override_settings(SCITEX_PROJECT_PROVIDER_URL="/host/projects/"):
+        html = _render_source(source, context)
+    assert 'data-stx-app-header data-app-title="SERI &amp; Results"' in html
+    assert 'data-current="owner/issue"' in html
+    assert 'data-navigate="/apps/magazine/?project={id}"' in html
+    assert html.count("scitex_sdk/ui/js/app/app-header.js") == 1
+
+
 def test_picker_defaults_to_the_host_registered_provider():
     # Arrange
     from django.test import override_settings

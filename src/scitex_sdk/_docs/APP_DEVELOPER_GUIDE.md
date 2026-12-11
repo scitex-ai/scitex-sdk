@@ -49,6 +49,14 @@ SCITEX_UI_* settings and configuration locations remain supported.
 {% block scitex_app_content %}Your leaf GUI{% endblock %}
 ```
 
+Place the SDK header before the content of a project-scoped page. Pass the
+authorized project ID and, on nested or POST-only pages, a navigation pattern
+that returns to a project-readable page.
+
+```django
+{% include "scitex_sdk/ui/project_app_header.html" with app_header_title="Example" app_header_project=project.id %}
+```
+
 `scitex_sdk.get_frontend_package_dir()` returns the packaged `@scitex/sdk`
 npm directory. Resolve `@scitex/sdk/ui`, `@scitex/sdk/ui/react` and component
 subpaths through its exports; `scitex_sdk.ui.get_static_dir()` returns its
