@@ -4,6 +4,11 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- Require every app page to show the shared AppHeader with the project picker as its
+  top row. `scitex-sdk app validate` reports a page without it as an error, and the
+  project audit reports it as `PS-SDK-APP-HEADER`. Host-native Hub modules are not
+  part of the repository audit.
+
 ## [0.5.16] - 2026-12-10
 
 - Enable SDK-owned AI chat in standalone workspace apps. The assistant shows the provider, model and API endpoint before sending.

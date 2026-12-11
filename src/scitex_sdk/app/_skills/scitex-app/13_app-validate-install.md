@@ -39,6 +39,11 @@ Found 2 issue(s):
 | `validate_js` | No dangerous JS patterns |
 | `validate_bundle_size` | Total size under 50 MB |
 | `validate_privileges` | Declared privileges use valid types and scopes |
+| `validate_app_header` | **ERROR.** Every page (`index.html`, `*_partial.html`, and any
+template extending the shell) mounts the shared AppHeader (`data-stx-app-header`) with
+`{% scitex_project_picker %}` inside, and nothing visible renders above it. React apps
+pass by importing the SDK `app-header` module with a `projectSelector`. Also audited
+repo-wide as `PS-SDK-APP-HEADER` by `scitex-dev audit project`. |
 
 **Forbidden CSS selectors:**
 `#scitex-ai-panel`, `#main-content`, `.ws-module-pane`, `.workspace-header`,
