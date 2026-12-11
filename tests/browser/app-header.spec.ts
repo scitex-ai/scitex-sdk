@@ -146,6 +146,8 @@ for (const width of [1440, 390]) {
       await mount(page,16,"light",true,true,false,true);
       const action=page.getByRole("link",{name:"API documentation",exact:true});
       await expect(action).toHaveAttribute("href","/docs/web-api/?package=scitex-example");
+      await expect(action).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(action).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(page.locator(".stx-app-project-selector__trigger")).toHaveText("Example");
       if (keyboard) { await action.focus(); await page.keyboard.press("Enter"); }
       else await action.click();
