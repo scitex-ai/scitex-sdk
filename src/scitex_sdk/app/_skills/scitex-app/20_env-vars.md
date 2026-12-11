@@ -60,6 +60,8 @@ export DJANGO_DEBUG="false"
 | `SCITEX_APP_LLM_MODEL` | Model ID served at that endpoint | Required |
 | `SCITEX_APP_LLM_API_BASE` | Chat-completions API base URL, including its version path | Required |
 | `SCITEX_APP_LLM_API_KEY` | Token for the configured endpoint if it requires one | Unset |
+| `SCITEX_APP_LLM_PLANNED_DESTINATION` | Public label shown when the assistant has no usable destination configuration | Unset |
+| `SCITEX_APP_LLM_HEALTH_CHECK` | Set to `vllm` to check the configured server with `GET /health` and `GET /v1/models` from the app server | Unset |
 
 ```bash
 export SCITEX_APP_LLM_PROVIDER="TSUBAME"
@@ -69,7 +71,7 @@ export SCITEX_APP_LLM_API_BASE="http://127.0.0.1:18000/v1"
 
 The example assumes a private relay to the selected model on port 18000.
 The standalone shell shows the provider, model and endpoint before sending.
-The SDK requires the current destination ID on each browser chat request.
+The SDK requires the current destination ID on each browser chat request. The planned destination label is for display only and cannot authorize routing.
 The deprecated `LLM_MODEL` alias still works when the provider and endpoint
 are configured. Other applications' provider keys do not configure chat.
 

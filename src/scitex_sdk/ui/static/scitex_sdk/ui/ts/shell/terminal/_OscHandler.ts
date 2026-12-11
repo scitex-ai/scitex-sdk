@@ -8,6 +8,7 @@
  *  - \x1b]9998;media:<base64>\x07 — Media overlay (image, file download)
  */
 
+import { speakOnDevice } from "../../utils/device-speech";
 import type { TerminalInstance } from "./types";
 
 /** Callback for handling extracted OSC data. */
@@ -52,11 +53,7 @@ export function createDefaultOscHandlers(
         if (speakFn) {
           speakFn(text);
         } else {
-          // Browser TTS fallback
-          if ("speechSynthesis" in window) {
-            const utterance = new SpeechSynthesisUtterance(text);
-            speechSynthesis.speak(utterance);
-          }
+          speakOnDevice(text);
         }
       } catch {
         /* ignore malformed base64 */

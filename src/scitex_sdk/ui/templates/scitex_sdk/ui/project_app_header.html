@@ -1,0 +1,6 @@
+{% load scitex_project_picker scitex_static %}
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/app-header.css' %}">
+<div data-stx-app-header data-app-title="{{ app_header_title }}">
+  {% scitex_project_picker scope="project" current=app_header_project navigate=app_header_navigate|default:"?project={id}" %}
+</div>
+<script type="module" src="{% app_static 'scitex_sdk/ui/js/app/app-header.js' %}"></script>

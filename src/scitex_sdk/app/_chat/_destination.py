@@ -67,3 +67,9 @@ def configured_destination() -> ChatDestination:
         model=_resolve_default_model(default="").strip(),
         api_base=os.getenv("SCITEX_APP_LLM_API_BASE", "").strip().rstrip("/"),
     )
+
+
+def planned_destination() -> str:
+    """Return an optional public label for a planned, non-dispatching route."""
+    label = os.getenv("SCITEX_APP_LLM_PLANNED_DESTINATION", "")
+    return " ".join(label.split())[:160]

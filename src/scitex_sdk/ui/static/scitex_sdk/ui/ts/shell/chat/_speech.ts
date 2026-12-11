@@ -5,7 +5,9 @@
  * Decoupled from Django API URLs — uses TtsAdapter callback instead.
  */
 
-/** Adapter for text-to-speech backend. */
+import { speakOnDevice } from "../../utils/device-speech";
+
+/** Explicit host adapter for a text-to-speech backend. */
 export interface TtsAdapter {
   speak(text: string): Promise<HTMLAudioElement | null>;
 }
@@ -24,7 +26,7 @@ export function cleanForSpeech(text: string): string {
 }
 
 /**
- * Speak text — uses TtsAdapter if provided, falls back to browser speechSynthesis.
+ * Speak text using the supplied adapter or an on-device browser voice.
  */
 export async function speakText(
   text: string,
@@ -37,14 +39,10 @@ export async function speakText(
     try {
       return await ttsAdapter.speak(clean);
     } catch {
-      // Fall through to browser TTS
+      // Fall through to on-device speech.
     }
   }
 
-  // Browser built-in TTS fallback
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(clean));
-  }
+  speakOnDevice(clean, true);
   return null;
 }

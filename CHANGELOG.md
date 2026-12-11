@@ -9,6 +9,10 @@ All notable changes to `scitex-sdk`.
   project audit reports it as `PS-SDK-APP-HEADER`. Host-native Hub modules are not
   part of the repository audit.
 
+- Check explicitly configured vLLM routes with the official health and model-list APIs and show the result beside the AI destination.
+
+- Show the configured or planned AI destination and the latest request outcome in the shared assistant panel.
+
 ## [0.5.16] - 2026-12-10
 
 - Enable SDK-owned AI chat in standalone workspace apps. The assistant shows the provider, model and API endpoint before sending.
