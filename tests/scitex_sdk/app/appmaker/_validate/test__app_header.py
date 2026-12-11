@@ -169,6 +169,19 @@ def test_header_partial_shipped_by_the_sdk_counts(tmp_path):
     assert (with_sdk, len(without)) == ([], 1)
 
 
+def test_installed_sdk_project_header_partial_passes(tmp_path):
+    # Arrange
+    page = _page(
+        '{% include "scitex_sdk/ui/project_app_header.html" '
+        'with app_header_title="Demo" app_header_project=project.id %}<p>x</p>'
+    )
+    _app(tmp_path, {"index.html": page})
+    # Act
+    findings = scan_app_header(tmp_path)
+    # Assert
+    assert findings == []
+
+
 def test_dynamic_extends_uses_content_blocks(tmp_path):
     # Arrange
     page = (

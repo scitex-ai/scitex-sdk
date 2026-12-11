@@ -184,9 +184,9 @@ self-contained — no `<html>`, `<head>`, or `<body>` tags.
 ## Required: the shared AppHeader on every page
 
 Every app page shows the same top row as every other app: title, version and
-the project picker. Mount it as above (or via the React `AppHeader`); do not
-put a heading, toolbar or text above it. `scitex-sdk app validate` and the
-project audit (`PS-SDK-APP-HEADER`) fail an app page that does not.
+the project picker. Mount it as above, via the React `AppHeader`, or with
+`{% include "scitex_sdk/ui/project_app_header.html" %}`. Nothing goes above
+it; `scitex-sdk app validate` and the audit (`PS-SDK-APP-HEADER`) enforce this.
 
 ---
 
