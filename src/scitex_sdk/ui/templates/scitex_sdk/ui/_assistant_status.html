@@ -1,0 +1,23 @@
+{% load i18n %}
+<div class="stx-assistant-status" data-ai-status data-route-state="checking" data-request-state="idle">
+    <div role="status" aria-live="polite">
+        <span data-route-label="checking">{% trans "Checking AI destination…" %}</span>
+        <span data-route-label="configured">{% trans "Configured AI destination" %}</span>
+        <span data-route-label="unavailable">{% trans "AI destination unavailable" %}</span>
+        <span id="stx-shell-ai-model-badge"></span>
+        <span data-ai-plan hidden>{% trans "Planned AI destination" %} · <span data-ai-plan-name></span></span>
+        <span data-health-label="healthy">{% trans "Endpoint reachable · configured model listed" %}</span>
+        <span data-health-label="unavailable">{% trans "AI health check failed" %}</span>
+        <span data-health-label="access-denied">{% trans "AI health check authorization failed" %}</span>
+        <span data-health-label="model-mismatch">{% trans "The endpoint does not list the configured model" %}</span>
+        <span data-health-label="invalid-configuration">{% trans "The vLLM health check requires a /v1 API base" %}</span>
+        <span data-health-label="invalid-response">{% trans "The endpoint returned an invalid model list" %}</span>
+    </div>
+    <div role="status" aria-live="polite">
+        <span data-request-label="idle">{% trans "No request sent in this panel" %}</span>
+        <span data-request-label="blocked">{% trans "Last attempt blocked before sending" %}</span>
+        <span data-request-label="sending">{% trans "Waiting for AI response…" %}</span>
+        <span data-request-label="succeeded">{% trans "Last request succeeded" %}</span>
+        <span data-request-label="failed">{% trans "Last request failed" %}</span>
+    </div>
+</div>

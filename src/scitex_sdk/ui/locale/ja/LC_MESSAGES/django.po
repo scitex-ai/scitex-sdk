@@ -198,3 +198,48 @@ msgstr "キーボードショートカット (Alt+/)"
 
 msgid "Click a file to open"
 msgstr "クリックしてファイルを開く"
+
+msgid "Checking AI destination…"
+msgstr "AI接続先を確認中…"
+
+msgid "Configured AI destination"
+msgstr "設定されているAI接続先"
+
+msgid "AI destination unavailable"
+msgstr "AI接続先を利用できません"
+
+msgid "No request sent in this panel"
+msgstr "このパネルからの送信はまだありません"
+
+msgid "Last attempt blocked before sending"
+msgstr "前回は送信前に停止しました"
+
+msgid "Waiting for AI response…"
+msgstr "AIの応答を待っています…"
+
+msgid "Last request succeeded"
+msgstr "直近のリクエストは成功しました"
+
+msgid "Last request failed"
+msgstr "直近のリクエストは失敗しました"
+
+msgid "Planned AI destination"
+msgstr "接続予定のAI"
+
+msgid "Endpoint reachable · configured model listed"
+msgstr "接続確認済み · 設定モデルを確認"
+
+msgid "AI health check failed"
+msgstr "AI接続先の稼働確認に失敗しました"
+
+msgid "AI health check authorization failed"
+msgstr "AI接続先の稼働確認で認証に失敗しました"
+
+msgid "The endpoint does not list the configured model"
+msgstr "接続先の一覧に設定モデルがありません"
+
+msgid "The vLLM health check requires a /v1 API base"
+msgstr "vLLMの稼働確認にはAPIベースの末尾に /v1 が必要です"
+
+msgid "The endpoint returned an invalid model list"
+msgstr "接続先から有効なモデル一覧を取得できませんでした"

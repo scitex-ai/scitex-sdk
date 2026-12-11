@@ -28,7 +28,8 @@ except ImportError as exc:
         "scitex_sdk.app._chat._django needs django: pip install scitex-sdk[all]"
     ) from exc
 
-from ._destination import configured_destination
+from ._destination import configured_destination, planned_destination
+from ._health import configured_health_status
 from ._sse import sse_keepalive_wrap
 from ._stream import stream_chat
 
@@ -46,11 +47,15 @@ def chat_destination_view(request):
     try:
         destination = configured_destination()
     except ValueError:
-        response = JsonResponse({"error": "AI destination is not configured."}, status=503)
+        detail = {"error": "AI destination is not configured."}
+        if planned := planned_destination():
+            detail["planned_destination"] = planned
+        response = JsonResponse(detail, status=503)
     else:
-        response = JsonResponse(
-            {"destination": destination.as_dict(), "csrf_token": get_token(request)}
-        )
+        detail = {"destination": destination.as_dict(), "csrf_token": get_token(request)}
+        if health := configured_health_status(destination):
+            detail["health"] = health
+        response = JsonResponse(detail)
     response["Cache-Control"] = "no-store"
     return response
 
