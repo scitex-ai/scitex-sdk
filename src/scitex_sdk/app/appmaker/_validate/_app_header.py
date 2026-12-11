@@ -154,13 +154,33 @@ def _fill(text: str, overrides: dict[str, str], depth: int = 0) -> str:
     return "".join(out)
 
 
-class _Composer:
-    def __init__(self, templates_dir: Path):
-        self.templates_dir = templates_dir
+def _sdk_template_roots() -> tuple[Path, ...]:
+    """The SDK's own Django template folders (`scitex_sdk/{ui,app}/templates`)."""
+    package = Path(__file__).resolve().parents[3]
+    return tuple(
+        root
+        for root in (package / "ui" / "templates", package / "app" / "templates")
+        if root.is_dir()
+    )
 
-    def local(self, name: str) -> Path | None:
-        path = self.templates_dir / name
-        return path if path.is_file() else None
+
+class _Composer:
+    def __init__(self, templates_dir: Path, include_roots: tuple[Path, ...] = ()):
+        self.templates_dir = templates_dir
+        # Extra folders searched for INCLUDES only: an app may place the
+        # header through an SDK partial. Shells are never resolved this way,
+        # so a page extending the SDK shell keeps that shell as its root.
+        self.include_roots = include_roots
+
+    def local(self, name: str, *, include: bool = False) -> Path | None:
+        roots = (self.templates_dir, *self.include_roots) if include else (
+            self.templates_dir,
+        )
+        for root in roots:
+            path = root / name
+            if path.is_file():
+                return path
+        return None
 
     def read(self, path: Path) -> str:
         return _strip_comments(path.read_text(encoding="utf-8", errors="replace"))
@@ -171,7 +191,7 @@ class _Composer:
             return text
 
         def substitute(match: re.Match) -> str:
-            path = self.local(match[1])
+            path = self.local(match[1], include=True)
             if path is None:
                 return match[0]
             # An included template that extends renders its whole chain.
@@ -283,13 +303,20 @@ def _visible_before_header(region: str) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-def scan_app_header(app_dir: str | Path) -> list[AppHeaderFinding]:
-    """Check every page of one app directory (the folder with manifest.json)."""
+def scan_app_header(
+    app_dir: str | Path, *, include_roots: tuple[Path, ...] | None = None
+) -> list[AppHeaderFinding]:
+    """Check every page of one app directory (the folder with manifest.json).
+
+    `include_roots` are extra template folders for includes; by default the
+    SDK's own, so `{% include "scitex_sdk/ui/..." %}` header partials count.
+    """
     app_dir = Path(app_dir)
     templates_dir = _templates_dir(app_dir)
     if templates_dir is None:
         return []
-    composer = _Composer(templates_dir)
+    roots = _sdk_template_roots() if include_roots is None else tuple(include_roots)
+    composer = _Composer(templates_dir, roots)
     is_react = _manifest(app_dir).get("frontend_type") == "react"
     react_ok = None
     findings: list[AppHeaderFinding] = []

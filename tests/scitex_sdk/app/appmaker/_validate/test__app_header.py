@@ -155,6 +155,20 @@ def test_picker_partial_owned_by_another_package_counts(tmp_path):
     assert findings == []
 
 
+def test_header_partial_shipped_by_the_sdk_counts(tmp_path):
+    # Arrange
+    sdk = tmp_path / "sdk_templates"
+    (sdk / "scitex_sdk" / "ui").mkdir(parents=True)
+    (sdk / "scitex_sdk" / "ui" / "project_app_header.html").write_text(HEADER)
+    page = _page('{% include "scitex_sdk/ui/project_app_header.html" %}<p>x</p>')
+    _app(tmp_path / "app", {"index.html": page})
+    # Act
+    with_sdk = scan_app_header(tmp_path / "app", include_roots=(sdk,))
+    without = scan_app_header(tmp_path / "app", include_roots=())
+    # Assert
+    assert (with_sdk, len(without)) == ([], 1)
+
+
 def test_dynamic_extends_uses_content_blocks(tmp_path):
     # Arrange
     page = (
