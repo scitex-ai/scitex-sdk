@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
+from scitex_sdk.app.appmaker._validate._css_tables import PROJECT_SHELL_IDS
+
 log = slogging.getLogger(__name__)
 
 # Required manifest fields — IMPORTED, not declared. NOTE: `version` is
@@ -84,6 +86,7 @@ VALID_API_SCOPES = {"scitex", "llm", "none"}
 
 # Shell selectors that apps must NOT target
 SHELL_SELECTORS = {
+    *PROJECT_SHELL_IDS,
     "#scitex-ai-panel",
     "#main-content",
     ".ws-module-pane",
