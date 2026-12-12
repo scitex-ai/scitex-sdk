@@ -13,6 +13,9 @@ All notable changes to `scitex-sdk`.
   version badge is hidden on phones, long titles and project names truncate, and
   header controls keep the 44px touch minimum as their outer size. Desktop is
   unchanged.
+- `TierRateLimiter` accepts a `clock`, the time source its fixed rate windows
+  align to (default `time.time`). The rate-limit tests now place their calls in
+  one window, so they no longer fail when a run crosses a minute boundary.
 
 ## [0.5.19]
 

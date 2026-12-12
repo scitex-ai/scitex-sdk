@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 
 from ._decision import TierDecision, decide
@@ -117,10 +117,19 @@ class TierRateLimiter:
     Without explicit ``buckets`` the setting is read on every check, not once:
     the host builds this hook once and keeps it, so a value read at build time
     would outlive any later change to the setting.
+
+    ``clock`` returns the current time in epoch seconds (default
+    :func:`time.time`). Windows are aligned to it, so a host or a test that
+    must place calls in one window passes its own clock.
     """
 
-    def __init__(self, buckets: Mapping | None = None):
+    def __init__(
+        self,
+        buckets: Mapping | None = None,
+        clock: Callable[[], float] = time.time,
+    ):
         self._buckets = None if buckets is None else dict(buckets)
+        self._clock = clock
 
     @property
     def buckets(self) -> dict:
@@ -134,7 +143,7 @@ class TierRateLimiter:
     def check(self, caller, operation, request, decision: TierDecision | None = None):
         decision = decision or decide(operation, caller, request)
         bucket = self.buckets.get(decision.priority_class) or {}
-        now = time.time()
+        now = self._clock()
         cache = _cache()
         for name, seconds in (("per_minute", 60), ("per_day", 86400)):
             limit = bucket.get(name)

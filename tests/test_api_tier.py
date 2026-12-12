@@ -16,6 +16,7 @@ from scitex_sdk.app.api_tier import (
     PublicTier,
     PublicTierConfigError,
     SlotPools,
+    TierRateLimiter,
     class_limit,
     client_key,
     flag_call,
@@ -23,6 +24,18 @@ from scitex_sdk.app.api_tier import (
 )
 from tests import _api_ops_tier as leaf
 
+
+class _Clock:
+    """A settable clock: rate windows are fixed, so calls must not straddle one."""
+
+    #: 30 s into a minute and into a UTC day, far from either window edge.
+    START = 86400 * 20000 + 30.0
+
+    def __init__(self):
+        self.now = self.START
+
+
+CLOCK = _Clock()
 HOOKS = dict(
     ROOT_URLCONF="tests._api_ops_tier",
     SCITEX_API_CALLER="tests._api_ops_tier.caller",
@@ -30,7 +43,7 @@ HOOKS = dict(
     SCITEX_API_ADMISSION=leaf.Admission(),
     SCITEX_API_PUBLIC_TIER=leaf.TIER,
     SCITEX_API_IDEMPOTENCY_STORE="scitex_sdk.app.api_serve.InMemoryIdempotencyStore",
-    SCITEX_API_RATE_LIMITER="scitex_sdk.app.api_tier.TierRateLimiter",
+    SCITEX_API_RATE_LIMITER=TierRateLimiter(clock=lambda: CLOCK.now),
     SCITEX_API_RATE_BUCKETS={"public": {"per_minute": 5, "per_day": 100}},
     CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
 )
@@ -41,6 +54,7 @@ def _clean():
     leaf.METERED.clear()
     leaf.SEEN.clear()
     leaf.Admission.calls.clear()
+    CLOCK.now = CLOCK.START
     with override_settings(**HOOKS):
         caches["default"].clear()
         yield
@@ -306,6 +320,17 @@ def test_public_callers_are_rate_limited_per_ip():
         True,
         200,
     )
+
+
+def test_a_public_caller_is_admitted_again_in_the_next_window():
+    # Arrange
+    for _ in range(6):
+        _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Act
+    CLOCK.now += 60
+    admitted = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    assert admitted.status_code == 200
 
 
 def test_the_rate_limiter_hook_follows_a_changed_bucket_setting():
