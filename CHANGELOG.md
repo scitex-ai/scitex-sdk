@@ -8,6 +8,11 @@ All notable changes to `scitex-sdk`.
   top row. `scitex-sdk app validate` reports a page without it as an error, and the
   project audit reports it as `PS-SDK-APP-HEADER`. Host-native Hub modules are not
   part of the repository audit.
+- Keep the shared app header to one row on phones: the title, the project picker
+  and the actions now share a 52px row instead of stacking into three rows. The
+  version badge is hidden on phones, long titles and project names truncate, and
+  header controls keep the 44px touch minimum as their outer size. Desktop is
+  unchanged.
 
 ## [0.5.19]
 
