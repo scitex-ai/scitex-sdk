@@ -13,6 +13,19 @@ def check_header_contract(repo_root, violation_class, violations):
         )
 
 
+def check_app_header_mount(repo_root, violation_class, violations):
+    """Report app pages that do not mount the shared AppHeader + project picker."""
+    from .app.appmaker._validate._app_header import find_app_dirs, scan_app_header
+
+    for app_dir in find_app_dirs(repo_root):
+        for finding in scan_app_header(app_dir):
+            violations.append(
+                violation_class(
+                    "PS-SDK-APP-HEADER", str(app_dir / finding.path), finding.detail
+                )
+            )
+
+
 def check_filter_contract(repo_root, violation_class, violations):
     """Report filter chrome ownership at mandatory error severity."""
     from .ui._linter._filter_contract import scan_filters
@@ -64,13 +77,20 @@ def check_api_contract(repo_root, violation_class, violations):
 def get_plugin():
     """Load the scanner eagerly: an incomplete installation must not pass."""
     from .app._api_contract import scan_web_contract
+    from .app.appmaker._validate._app_header import scan_app_header
     from .ui._linter._filter_contract import scan_filters
     from .ui._linter._header_contract import scan_headers
     from .ui._linter._shell_contract import scan_shell
 
     if not all(
         callable(scanner)
-        for scanner in (scan_headers, scan_filters, scan_shell, scan_web_contract)
+        for scanner in (
+            scan_headers,
+            scan_app_header,
+            scan_filters,
+            scan_shell,
+            scan_web_contract,
+        )
     ):
         raise TypeError("SDK chrome scanner is unavailable")
     return {
@@ -97,6 +117,13 @@ def get_plugin():
                 "sdk-header-contract",
             ),
             (
+                "PS-SDK-APP-HEADER",
+                "UI",
+                "Every app page mounts the shared AppHeader with the project picker on top",
+                "E",
+                "sdk-app-header-mount",
+            ),
+            (
                 "PS-SDK-FILTER",
                 "UI",
                 "SDK filter chrome ownership",
@@ -113,6 +140,7 @@ def get_plugin():
         ],
         "checks": [
             check_header_contract,
+            check_app_header_mount,
             check_filter_contract,
             check_shell_contract,
             check_web_contract,

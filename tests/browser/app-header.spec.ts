@@ -6,7 +6,8 @@ const source = resolve("src/scitex_sdk");
 const ui = "/ui/static/scitex_sdk/ui";
 
 async function mount(page: Page, rootSize: number, theme: string,
-  userAllowed = true, projectAllowed = true, wrapped = false, apiDocs = false) {
+  userAllowed = true, projectAllowed = true, wrapped = false, apiDocs = false,
+  title = "Example App", adopted = false) {
   await page.route("http://sdk.test/**", async route => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/docs/web-api/") {
@@ -27,8 +28,13 @@ async function mount(page: Page, rootSize: number, theme: string,
           import {AppHeader} from '${ui}/js/app/app-header.js';
           import {ProjectSelector} from '${ui}/js/app/project-selector.js';
           window.commits=[];
-          const header=new AppHeader({container:'#mount',title:'Example App',version:'1.2.3'});
+          const header=new AppHeader({container:'#mount',title:${JSON.stringify(title)},version:'1.2.3'});
           let pickerContainer=header.projectSlot;
+          if (${adopted}) {
+            // The Django template path: the picker root is a child of the slot,
+            // so the slot keeps its own class (mount.ts adopts that node).
+            pickerContainer=document.createElement('div');header.projectSlot.append(pickerContainer);
+          }
           if (${wrapped}) {
             const wrapper=document.createElement('div');wrapper.className='framework-project-wrapper';
             const inner=document.createElement('div');wrapper.append(inner);header.projectSlot.append(wrapper);
@@ -138,6 +144,96 @@ for (const theme of ["light", "dark"]) {
     }
   }
 }
+
+type Box = { x: number; y: number; width: number; height: number };
+
+// Desktop must render exactly as before the one-row phone header. Measured in
+// chromium on origin/develop bf23b0d at 1440 x 900 (text widths are left out:
+// they depend on the installed fonts, the structure below does not).
+const DESKTOP_BASELINE = {
+  headerHeight: 45, titleX: 12, versionVisible: true,
+  selectorGapAfterVersion: 8, slot: [4, 200, 36], trigger: [4, 200, 36],
+  actionRightInset: 12, actionHeight: 25.6, rowMiddleSpread: 0,
+};
+
+async function headerLayout(page: Page) {
+  return page.evaluate(() => {
+    const box = (selector: string) => {
+      const e = document.querySelector<HTMLElement>(selector);
+      if (!e) throw new Error(`missing ${selector}`);
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    };
+    const title = document.querySelector<HTMLElement>(".stx-app-header__title")!;
+    return {
+      header: box(".stx-app-header"), title: box(".stx-app-header__title"),
+      version: box(".stx-app-header__version"), slot: box(".stx-app-header__slot--project-selector"),
+      trigger: box(".stx-app-project-selector__trigger"), action: box(".stx-app-header__action"),
+      titleTruncated: title.scrollWidth > title.clientWidth,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+    };
+  });
+}
+
+const middle = (b: Box) => b.y + b.height / 2;
+
+// Operator report, iPhone 13 (390 x 664 visible): the header wrapped into three
+// rows (title, full-width selector, the API action alone), ~190px of the screen.
+// On phones it is ONE row: [title] [selector] [actions], about touch-min + padding.
+test.describe("phone header is one compact row", () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true });
+  for (const theme of ["light", "dark"]) {
+    for (const title of ["SciTeX Live Paper", "SciTeX Live Paper With An Unusually Long Application Name"]) {
+      test(`${theme}: ${title}`, async ({ page }) => {
+        await mount(page, 16, theme, true, true, false, true, title, true);
+        const l = await headerLayout(page);
+        // One row: every element is vertically centred on the same line and the
+        // header is no taller than the touch minimum plus its padding.
+        expect(l.header.height).toBeLessThanOrEqual(60);
+        for (const b of [l.title, l.trigger, l.action]) {
+          expect(Math.abs(middle(b) - middle(l.trigger))).toBeLessThan(3);
+          expect(b.y).toBeGreaterThanOrEqual(l.header.y);
+          expect(b.y + b.height).toBeLessThanOrEqual(l.header.y + l.header.height);
+        }
+        expect(Math.abs(l.trigger.y - l.action.y)).toBeLessThan(3);
+        // Order: title, then selector, then the actions at the right edge.
+        expect(l.title.x + l.title.width).toBeLessThanOrEqual(l.slot.x);
+        expect(l.slot.x + l.slot.width).toBeLessThanOrEqual(l.action.x);
+        expect(Math.abs(l.action.x + l.action.width - (390 - 12))).toBeLessThan(1);
+        // The selector takes the free space; touch minimum is kept.
+        expect(l.trigger.width).toBeGreaterThan(120);
+        expect(l.trigger.height).toBeGreaterThanOrEqual(44);
+        expect(l.action.height).toBeGreaterThanOrEqual(44);
+        expect(l.action.width).toBeGreaterThanOrEqual(44);
+        // The minimum is the OUTER size: a padded link must not grow past it.
+        expect(l.action.height).toBeLessThanOrEqual(44.5);
+        expect(l.overflow).toBe(false);
+        // The version badge is hidden on phones; the title stays accessible.
+        await expect(page.locator(".stx-app-header__version")).toBeHidden();
+        await expect(page.getByText(title, { exact: true })).toBeVisible();
+        if (title.length > 20) expect(l.titleTruncated).toBe(true);
+        await expect(page.locator(".stx-app-project-selector__trigger")).toHaveText("Example");
+      });
+    }
+  }
+});
+
+test("desktop header layout is unchanged at 1440 x 900", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mount(page, 16, "light", true, true, false, true, "SciTeX Live Paper", true);
+  const l = await headerLayout(page);
+  const r = (v: number) => Math.round(v * 10) / 10;
+  const middles = [l.title, l.version, l.trigger, l.action].map(middle);
+  expect({
+    headerHeight: r(l.header.height), titleX: r(l.title.x),
+    versionVisible: await page.locator(".stx-app-header__version").isVisible(),
+    selectorGapAfterVersion: r(l.slot.x - (l.version.x + l.version.width)),
+    slot: [l.slot.y, l.slot.width, l.slot.height].map(r),
+    trigger: [l.trigger.y, l.trigger.width, l.trigger.height].map(r),
+    actionRightInset: r(1440 - (l.action.x + l.action.width)), actionHeight: r(l.action.height),
+    rowMiddleSpread: r(Math.max(...middles) - Math.min(...middles)),
+  }).toEqual(DESKTOP_BASELINE);
+});
 
 for (const width of [1440, 390]) {
   for (const keyboard of [false, true]) {

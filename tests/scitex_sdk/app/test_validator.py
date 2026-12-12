@@ -552,6 +552,10 @@ class TestValidateCssDoesNotFlagCorrectCode:
 
 
 class TestValidateCss:
+    @pytest.mark.parametrize("selector", ["#pane-editor", "#ws-worktree-pane", "#ws-viewer-pane"])
+    def test_project_workspace_panes_are_host_owned(self, tmp_path, selector):
+        assert len(_shell_errors(tmp_path, f"{selector} {{ display: none }}")) == 1
+
     def test_clean_css_passes(self, tmp_path):
         # Arrange
         css = tmp_path / "styles.css"

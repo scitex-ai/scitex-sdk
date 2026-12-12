@@ -166,20 +166,42 @@
 
 /* ── Phones ──────────────────────────────────────────────────────────────
  * 600px, the same boundary the canonical slot uses (project-selector.css), so
- * the header row and the selector wrap as ONE decision rather than two.
- * The header wraps to two rows: title + version, then the full-width selector.
+ * the header row and the selector change layout as ONE decision rather than two.
+ *
+ * The header stays ONE row: [title] [selector] [actions]. It used to wrap into
+ * title + version, then a full-width selector, then the actions alone — three
+ * rows, ~190px of an iPhone's ~660px visible height. Now the title may shrink
+ * to an ellipsis (capped so it cannot crowd out the selector), the selector
+ * takes the free space and truncates its label (project-selector.css), and the
+ * actions keep their size. The version badge is hidden here: it is
+ * non-essential on a phone and costs the width the selector needs. The title
+ * stays in the layout and the accessibility tree.
+ *
  * Every interactive control in the header is at least the shared touch minimum,
  * INCLUDING the selector's trigger — via this generic rule, so the header needs
- * no second selector for it.
+ * no second selector for it. Row height = touch minimum + 2 × 4px padding.
  */
 @media (max-width: 600px), (pointer: coarse) {
   .stx-app-header {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     min-height: 52px;
-    row-gap: 4px;
+    gap: 6px;
   }
 
+  .stx-app-header__title {
+    flex: 0 1 auto;
+    max-width: 40%;
+  }
+
+  .stx-app-header__version {
+    display: none;
+  }
+
+  /* border-box: the minimum is the control's OUTER size. A link is content-box
+     by default, so the padded, bordered API action used to grow to 54 x 62px
+     and push the row past the touch minimum plus padding. */
   .stx-app-header :is(button, a, [role="button"]) {
+    box-sizing: border-box;
     min-height: var(--stx-touch-target-min, 44px);
     min-width: var(--stx-touch-target-min, 44px);
   }

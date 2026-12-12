@@ -40,6 +40,22 @@ shell selectors — validation rejects them.
 /* .ws-app-sidebar { ... }          */
 ```
 
+## Project Files and Viewer
+
+For a project-scoped Django app, extend the host workspace shell with a
+standalone fallback. Define the app's page in `app_content`.
+
+```django
+{% extends stx_project_workspace_shell|default:"scitex_sdk/ui/standalone_shell.html" %}
+{% block app_content %}{% include "my_awesome_app/index_partial.html" %}{% endblock %}
+```
+
+Compare the result with an existing Hub project app at desktop and phone
+widths. Verify that the left Files pane uses the selected project on desktop,
+that the Files control opens it on mobile, and that selecting a file uses the
+shared Viewer. Keep styles within app-owned markup. Hub owns the layout,
+the file tree and the viewer instances.
+
 ## React Frontend Pattern
 
 If scaffolded with `--frontend react`, additional files are generated:

@@ -216,6 +216,13 @@
     height: 44px;
   }
 
+  /* A flex item does not shrink below its content by default, so without
+     this the label's ellipsis never triggers in a narrow one-row header. */
+  .stx-app-project-selector__current,
+  .stx-app-project-selector__placeholder {
+    min-width: 0;
+  }
+
   .stx-app-project-selector__option {
     min-height: 44px;
     justify-content: center;
@@ -258,14 +265,18 @@
   margin-right: auto;
 }
 
-/* On phones the header wraps to its own row above the content; the same
- * slot keeps the selector left-aligned and full-width within that row so
- * the trigger is a 44px tap target that spans the width it needs. */
+/* On phones the header stays ONE row (app-header.css): the slot keeps
+ * `order: 1` — the same relation to the actions' `order: 2` as on desktop — and
+ * takes the free space between the title and the actions instead of a row of
+ * its own. `min-width: 0` lets it shrink below its label, which the trigger
+ * then truncates with an ellipsis; the trigger stays a 44px tap target. The
+ * cap keeps a coarse-pointer tablet from stretching it across the whole row;
+ * the slot's right auto-margin still pushes the actions to the right edge. */
 @media (max-width: 600px), (pointer: coarse) {
   .stx-app-header__slot--project-selector {
-    order: 0;
-    width: 100%;
-    margin-right: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 360px;
   }
   .stx-app-header__slot--project-selector .stx-app-project-selector {
     width: 100%;

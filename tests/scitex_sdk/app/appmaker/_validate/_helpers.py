@@ -52,7 +52,11 @@ def make_full_standalone_app(root: Path, app_name: str = "myapp") -> None:
     # Template for standalone app
     templates_dir = root / "templates" / app_name
     templates_dir.mkdir(parents=True)
-    (templates_dir / "index_partial.html").write_text("<div>content</div>")
+    # A valid app page mounts the shared AppHeader with the project picker.
+    (templates_dir / "index_partial.html").write_text(
+        '<div data-stx-app-header data-app-title="My App">'
+        "{% scitex_project_picker %}</div><div>content</div>"
+    )
 
     # Agents config
     agents_dir = root / ".agents"

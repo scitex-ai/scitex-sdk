@@ -124,21 +124,16 @@ self-contained — no `<html>`, `<head>`, or `<body>` tags.
 
 ```html
 <!-- templates/my_awesome_app/index_partial.html -->
-{% load static %}
-<link rel="stylesheet" href="{% static 'scitex_sdk/ui/css/app/app-header.css' %}">
+{% load static scitex_static scitex_project_picker %}
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/app-header.css' %}">
 <div class="my-awesome-app-container">
-    <!-- SDK SSoT header row: the leaf owns the VALUES, the SDK owns the
-         chrome. Never restyle `.stx-app-header` or fork a `-header` div —
-         every app renders this same row. -->
-    <header class="stx-app-header my-awesome-app-app-header">
-        <div class="stx-app-header__identity">
-            <span class="stx-app-header__title">My Awesome App</span>
-            {% if app_version %}<span class="stx-app-header__version">v{{ app_version }}</span>{% endif %}
-        </div>
-        <div class="stx-app-header__slot--project-selector">
-        </div>
-        <div class="stx-app-header__actions"></div>
-    </header>
+    <!-- REQUIRED top row (see below): the leaf supplies title/version, the
+         SDK renders the chrome. Never hand-write `.stx-app-header` markup. -->
+    <div data-stx-app-header data-app-title="My Awesome App"
+         {% if app_version %}data-app-version="{{ app_version }}"{% endif %}>
+        {% scitex_project_picker current=current_project %}
+    </div>
+    <script type="module" src="{% app_static 'scitex_sdk/ui/js/app/app-header.js' %}"></script>
 
     <div class="my-awesome-app-body">
         <button id="my-awesome-app-run-btn" class="my-awesome-app-btn">
@@ -183,6 +178,15 @@ self-contained — no `<html>`, `<head>`, or `<body>` tags.
 {{ current_project.name }}
 {{ request.user.username }}
 ```
+
+---
+
+## Required: the shared AppHeader on every page
+
+Every app page shows the same top row as every other app: title, version and
+the project picker. Mount it as above, via the React `AppHeader`, or with
+`{% include "scitex_sdk/ui/project_app_header.html" %}`. Nothing goes above
+it; `scitex-sdk app validate` and the audit (`PS-SDK-APP-HEADER`) enforce this.
 
 ---
 

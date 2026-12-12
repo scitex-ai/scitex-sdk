@@ -4,6 +4,11 @@
 translated label, package version, and host-provided project capabilities.
 It must not supply a separate header template or override the shared metrics.
 
+Every app page must render it: the header mount with the project picker
+inside is the page's top row. `scitex-sdk app validate` and the project
+audit rule `PS-SDK-APP-HEADER` fail a page without it, a header without the
+picker, or visible content above it.
+
 The source owners are `ui/css/app/app-header.css`,
 `ui/css/app/project-selector.css`, and their corresponding TypeScript
 components under `src/scitex_sdk/ui/static/scitex_sdk/`.

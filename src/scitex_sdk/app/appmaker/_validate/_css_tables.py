@@ -12,18 +12,24 @@ the matching logic in `_css_match.py`, where the errors are mine.
 
 from __future__ import annotations
 
+PROJECT_SHELL_IDS = (
+    "#workspace-content",
+    "#pane-editor",
+    "#pane-module",
+    "#ws-worktree-pane",
+    "#ws-viewer-pane",
+)
+
 #: TIER 1 — nodes the shell renders, sizes or queries, whose names an app can
 #: never legitimately own. Ids are singular by definition and these classes are
 #: the shell's own roots, so "mentions it" and "selects the shell's node"
 #: coincide here and nowhere else. Any mention is an error.
 SHELL_INSTANCE_NAMES = (
+    *PROJECT_SHELL_IDS,
     "#workspace-layout",
-    "#workspace-content",
     "#workspace-shell",
     "#pane-chat",
     "#pane-console",
-    "#pane-editor",
-    "#pane-module",
     "#ai-panel-container",
     "#stx-shell-ai-panel",
     "#ws-worktree-sidebar",

@@ -11,6 +11,7 @@ themselves live one concern per module:
     _frame         workspace frame rules for templates and CSS
     _dependencies  the manifest's `dependencies` shape
     _prefix        mount-prefix safety for request URLs
+    _app_header    every page mounts the shared AppHeader + project picker on top
 """
 
 from __future__ import annotations
@@ -24,6 +25,13 @@ from ._app_layout import (
     _get_frontend_type,
     _is_embedded_package,
     validate_structure,
+)
+from ._app_header import (
+    SHELL_TEMPLATES,
+    AppHeaderFinding,
+    find_app_dirs,
+    scan_app_header,
+    validate_app_header,
 )
 from ._bundle import DEFAULT_MAX_BUNDLE_SIZE, validate_bundle_size
 from ._css import (
@@ -84,6 +92,7 @@ log = slogging.getLogger(__name__)
 
 __all__ = [
     "APP_CONTAINERS",
+    "AppHeaderFinding",
     "BODY_STATE_CLASSES",
     "CssFinding",
     "CssScanReport",
@@ -105,6 +114,7 @@ __all__ = [
     "PREFIX_URL_BINDING",
     "PROTECTED_SELECTORS",
     "REQUIRED_FILES",
+    "SHELL_TEMPLATES",
     "SHARED_COMPONENT_CLASSES",
     "SHELL_INSTANCE_NAMES",
     "SHELL_INSTANCE_PREFIXES",
@@ -116,8 +126,11 @@ __all__ = [
     "VALID_NETWORK_SCOPES",
     "VALID_PRIVILEGE_TYPES",
     "css_files",
+    "find_app_dirs",
     "normalize_group",
+    "scan_app_header",
     "validate",
+    "validate_app_header",
     "validate_bundle_size",
     "validate_css",
     "validate_css_advisory",
@@ -143,6 +156,7 @@ def validate(
     check_bundle_size: bool = False,
     check_privileges: bool = False,
     check_css_canonical: bool = False,
+    check_app_header: bool = True,
 ) -> list[str]:
     """Run all validations on a local app directory.
 
@@ -161,6 +175,7 @@ def validate(
         check_bundle_size=check_bundle_size,
         check_privileges=check_privileges,
         check_css_canonical=check_css_canonical,
+        check_app_header=check_app_header,
     )
     return errors
 
@@ -173,6 +188,7 @@ def validate_with_warnings(
     check_bundle_size: bool = False,
     check_privileges: bool = False,
     check_css_canonical: bool = False,
+    check_app_header: bool = True,
 ) -> tuple[list[str], list[str]]:
     """Run all validations, separating FAILURES from ADVICE.
 
@@ -201,6 +217,8 @@ def validate_with_warnings(
         check_bundle_size     total shipped size against a threshold  not armed
         check_privileges      shape of the privilege declaration      not armed
         check_css_canonical   the canonical workspace-CSS rule        not armed
+        check_app_header      every page mounts the shared AppHeader  ARMED
+                              with the project picker as its top row
 
     `check_css_canonical` is the ONE that supersedes rather than adds: it is
     the same spec `validate_css` enforces, measured properly. It is off, and it
@@ -287,6 +305,11 @@ def validate_with_warnings(
     # them today (scholar, writer, figrecipe) is an embedded `_django` package,
     # so gating on `not is_embedded` would skip exactly the population they
     # exist to measure — and pass, forever.
+    if check_app_header and Path(app_dir).is_dir():
+        # OUTSIDE the embedded/react gate for the same reason as the prefix
+        # rule: most installed apps are embedded `_django` packages. React apps
+        # are handled inside the rule, from their frontend source.
+        errors.extend(validate_app_header(app_dir))
     if check_js_safety:
         errors.extend(validate_js(app_dir))
     if check_bundle_size:
