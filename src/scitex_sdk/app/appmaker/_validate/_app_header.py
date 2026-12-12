@@ -81,7 +81,8 @@ _COMMENTS = re.compile(
     re.DOTALL,
 )
 _INVISIBLE = re.compile(
-    r"<(script|style|template|noscript)\b[^>]*>.*?</\1\s*>", re.DOTALL | re.IGNORECASE
+    r"<(script|style|template|noscript|title)\b[^>]*>.*?</\1\s*>",
+    re.DOTALL | re.IGNORECASE,
 )
 # Elements that are visible even without text inside them.
 _VISIBLE_TAG = re.compile(
