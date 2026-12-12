@@ -4,6 +4,11 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- Require every app page to show the shared AppHeader with the project picker as its
+  top row. `scitex-sdk app validate` reports a page without it as an error, and the
+  project audit reports it as `PS-SDK-APP-HEADER`. Host-native Hub modules are not
+  part of the repository audit.
+
 - Check explicitly configured vLLM routes with the official health and model-list APIs and show the result beside the AI destination.
 
 - Show the configured or planned AI destination and the latest request outcome in the shared assistant panel.

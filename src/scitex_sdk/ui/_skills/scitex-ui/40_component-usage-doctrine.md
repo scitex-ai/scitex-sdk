@@ -277,6 +277,16 @@ shape of that paragraph.
 
 ## Mandatory app-header ownership enforcement
 
+**Presence is required, not only ownership.** Every app page mounts the
+shared AppHeader (`data-stx-app-header`) with `{% scitex_project_picker %}`
+inside, as its top row; nothing visible renders above it. `PS-SDK-APP-HEADER`
+(project audit, error) and `scitex-sdk app validate` (error) enforce this with
+one detector, `scitex_sdk.app.appmaker._validate.scan_app_header`. A page is
+an `index.html`, a `*_partial.html`, or any non-`_` template extending the
+shell; app-local `extends`/`include` chains are composed before checking.
+React apps pass by importing the SDK `app-header` module with a
+`projectSelector`.
+
 The SDK owns the in-app title/version typography and project dropdown.
 Apps supply labels, versions, and scope availability through the shared
 component; disabled scope options remain visible. Do not restyle SDK header
