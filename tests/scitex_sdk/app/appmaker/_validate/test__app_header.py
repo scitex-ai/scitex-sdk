@@ -103,6 +103,14 @@ def test_extra_css_block_is_not_content(tmp_path):
     assert findings == []
 
 
+def test_document_title_is_not_visible_app_content(tmp_path):
+    title = "<title>{% translate 'Questionnaire processing' %} | SERI</title>"
+    page = f"<!doctype html><html><head>{title}</head><body>{HEADER}</body></html>"
+    _app(tmp_path, {"index.html": page})
+
+    assert scan_app_header(tmp_path) == []
+
+
 def test_fragment_templates_are_not_pages(tmp_path):
     # Arrange
     _app(tmp_path, {"index.html": _page(HEADER), "_card.html": "<h3>card</h3>"})
