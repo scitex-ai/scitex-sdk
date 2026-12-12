@@ -4,7 +4,19 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.19]
+
+- Add the standard Django app header template with the SDK project picker
+  and an optional navigation pattern for nested pages.
+- Add a button for app API documentation when the host provides a URL.
+- Limit the SDK's browser speech fallback in chat and terminal playback to
+  voices marked as on-device.
+
+## [0.5.18] - 2026-12-10
+
 - Check explicitly configured vLLM routes with the official health and model-list APIs and show the result beside the AI destination.
+
+## [0.5.17] - 2026-12-10
 
 - Show the configured or planned AI destination and the latest request outcome in the shared assistant panel.
 
