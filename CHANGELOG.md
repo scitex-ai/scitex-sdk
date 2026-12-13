@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.20] - 2026-12-13
+
 - The immersive contract (`docs/ui/immersive-contract.md`): an app that needs
   the whole screen sets `data-stx-immersive` on `<html>`; the app header hides
   until the app clears it, and the host hides its own chrome the same way.
