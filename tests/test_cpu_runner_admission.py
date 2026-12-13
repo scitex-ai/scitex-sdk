@@ -38,22 +38,27 @@ def test_cpu_jobs_require_admission_and_the_quarantine_aware_pool(filename, job_
         True, DESTINATION)
 
 
-def test_publication_requires_admission_and_exact_source():
+def test_tag_push_publishes_after_the_exact_source_and_tests_pass():
     # Arrange
     path = WORKFLOWS / 'pypi-publish-and-github-release-on-tag.yml'
     # Act
     jobs = yaml.safe_load(path.read_text())['jobs']
-    # Assert
+    # Assert: a qualified tag push reaches the trusted-publishing job with no
+    # separate operator dispatch; the build it needs requires resolve + tests.
     assert (
         jobs['build']['needs'],
         jobs['release']['needs'],
         jobs['publish']['needs'],
-        jobs['authorize-publication']['needs'],
-        jobs['authorize-publication']['if'],
+        jobs['publish'].get('if'),
+        jobs['publish']['environment']['name'],
+        jobs['publish']['permissions'],
+        'authorize-publication' in jobs,
     ) == (
         ['resolve', 'test', 'frontend', 'runner-admission'],
         ['resolve', 'build', 'publish', 'runner-admission'],
-        ['build', 'authorize-publication'],
-        ['resolve', 'runner-admission'],
-        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+        ['build'],
+        None,
+        'pypi',
+        {'id-token': 'write'},
+        False,
     )
