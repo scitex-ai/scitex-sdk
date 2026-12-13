@@ -9,8 +9,10 @@ name: release
 # `environment: pypi`, or the PyPI trust config for scitex-sdk will not match.
 # The operator registers the PyPI project + trusted publisher for
 # (scitex-ai/scitex-sdk, pypi-p...-tag.yml, pypi) BEFORE the first tag is pushed.
-# A tag push qualifies the release source. Publication requires a separate
-# dispatch from that same protected main commit after qualification.
+# A version tag pushed on the current main commit publishes: the tag must be
+# the exact main commit, match the package version, and pass every test and
+# artifact gate below before the OIDC publish job runs. workflow_dispatch from
+# main re-runs the same release for an existing tag on the current main commit.
 
 on:
   push:
@@ -239,19 +241,8 @@ jobs:
           name: dist
           path: dist/
 
-  authorize-publication:
-    needs: [resolve, runner-admission]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Require an admitted operator dispatch from main
-        env:
-          NATIVE_AUTHORIZED: ${{ needs.runner-admission.outputs.native_authorized }}
-        run: test "$NATIVE_AUTHORIZED" = true
-
   publish:
-    needs: [build, authorize-publication]
+    needs: [build]
     # Trusted publishing uses a Docker action; the CPU pool includes nodes
     # without Docker. Keep this job on the existing dedicated Docker runner.
     runs-on: [self-hosted, Linux, X64, scitex-docker]

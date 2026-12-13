@@ -4,6 +4,17 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.21] - 2026-12-13
+
+- Release: pushing a version tag `vX.Y.Z` on the current main commit now
+  publishes to PyPI. The tag must be the exact main commit and match the
+  package version, and the tests, frontend and artifact gates must pass before
+  the trusted-publishing (OIDC, `pypi` environment) job runs. The separate
+  operator `workflow_dispatch` is no longer required; a dispatch from main
+  remains available to re-run the release of an existing tag.
+- Publishes the 0.5.20 content (the immersive contract), which the 0.5.20
+  tag built and tested but did not publish under the previous dispatch gate.
+
 ## [0.5.20] - 2026-12-13
 
 - The immersive contract (`docs/ui/immersive-contract.md`): an app that needs
