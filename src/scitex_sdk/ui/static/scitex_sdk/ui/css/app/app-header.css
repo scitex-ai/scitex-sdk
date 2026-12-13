@@ -206,3 +206,11 @@
     min-width: var(--stx-touch-target-min, 44px);
   }
 }
+
+/* The immersive contract (docs/ui/immersive-contract.md): while <html>
+ * carries `data-stx-immersive`, an app has asked for the whole screen; the
+ * header steps aside until the app clears it. */
+:root[data-stx-immersive] [data-stx-app-header],
+:root[data-stx-immersive] .stx-app-header {
+  display: none !important;
+}
