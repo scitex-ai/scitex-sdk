@@ -61,6 +61,9 @@ class ElementInspector {
   private init(): void {
     // Add keyboard shortcuts
     document.addEventListener("keydown", (e: KeyboardEvent) => {
+      // Browsers send keydown without `key` (password-manager autofill,
+      // synthetic events); such an event is no shortcut, never an error.
+      if (typeof e.key !== "string") return;
       const key = e.key.toLowerCase();
 
       // FIRST: Always allow Tab, Enter, Arrow keys to pass through normally
