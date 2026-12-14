@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.22] - 2026-12-14
+
 ### Fixed
 
 - The element inspector threw `Cannot read properties of undefined (reading 'toLowerCase')` on a keydown event without a `key` (password-manager autofill, synthetic events), so pages showed "Something on this page failed to load" on every load. Such an event is now ignored.
