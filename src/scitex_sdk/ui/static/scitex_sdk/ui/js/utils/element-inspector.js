@@ -2025,6 +2025,9 @@ ${obj.stack || ""}`;
     }
     init() {
       document.addEventListener("keydown", (e) => {
+        // Browsers send keydown without `key` (password-manager autofill,
+        // synthetic events); such an event is no shortcut, never an error.
+        if (typeof e.key !== "string") return;
         const key = e.key.toLowerCase();
         if ([
           "Tab",
