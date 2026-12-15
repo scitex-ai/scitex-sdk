@@ -17,8 +17,12 @@ its method and path from there, and an id in place of the verb reads that
 item (``hub.users.me`` is ``GET /api/v1/hub/users/me``, the item ``me`` of
 ``hub.users.get``). A host without a catalogue falls back to the grammar: an
 action (``POST``), on an item when the ``<resource_singular>_id`` input is
-given. ``GET`` inputs go in the query, the others in a JSON body; a write
-carries a fresh ``Idempotency-Key``. Standard library only.
+given. A host whose catalogue exists but cannot be read (a 5xx, an edge
+login page instead of JSON) is not a host without one: a call off the CRUD
+verbs then raises :class:`ApiCallError` instead of sending a guessed request
+(``hub.users.me`` guessed as ``POST`` is a 405), and the next call reads the
+catalogue again. ``GET`` inputs go in the query, the others in a JSON body;
+only a write carries a fresh ``Idempotency-Key``. Standard library only.
 """
 
 from __future__ import annotations
@@ -31,13 +35,15 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from .api_catalog import CATALOG_PATH, entries_by_id
+from .api_catalog import CATALOG_PATH, CATALOG_SCHEMA, entries_by_id
 
 from .api_ops import API_PREFIX, CRUD_VERBS, singular
 from .api_plugin import IDEMPOTENCY_KEY_HEADER
 
 DEFAULT_BASE_URL = "https://scitex.ai"
 KEY_ENVS = ("SCITEX_API_KEY", "SCITEX_API_TOKEN")
+#: Methods that change state: only these carry a body and an Idempotency-Key.
+WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 URL_ENV = "SCITEX_API_URL"
 
 
@@ -65,7 +71,7 @@ def _from_entry(entry: dict, inputs: dict) -> tuple:
             segment = quote(str(inputs.pop(name)), safe="")
         segments.append(segment)
     path = "/" + "/".join(segments)
-    if method == "GET":
+    if method not in WRITE_METHODS:
         return method, path, inputs, None
     return method, path, {}, inputs
 
@@ -104,7 +110,7 @@ def request_for(
     if verb not in CRUD_VERBS:
         segments.append(verb)
     path = "/" + "/".join(segments)
-    if method == "GET":
+    if method not in WRITE_METHODS:
         return method, path, inputs, None
     return method, path, {}, inputs
 
@@ -143,21 +149,42 @@ class ApiClient:
         self._catalog: dict | None = None
 
     def catalog(self) -> dict:
-        """The host's catalogue entries by operation id (read once; ``{}`` if none)."""
+        """The host's catalogue entries by operation id (read once; ``{}`` if
+        the host serves none). Raises :class:`ApiCallError` when the host's
+        catalogue cannot be read; that failure is not remembered."""
         if self._catalog is None:
-            self._catalog = {}
-            req = Request(
-                self.base_url + CATALOG_PATH,
-                headers={"Accept": "application/json", "User-Agent": user_agent()},
-            )
-            try:
-                with urlopen(req, timeout=self.timeout) as resp:
-                    document = json.loads(resp.read())
-                if isinstance(document, dict):
-                    self._catalog = entries_by_id(document)
-            except (OSError, ValueError, KeyError, TypeError):
-                pass  # no catalogue: the grammar alone decides
+            self._catalog = self._read_catalog()
         return self._catalog
+
+    def _read_catalog(self) -> dict:
+        url = self.base_url + CATALOG_PATH
+        req = Request(
+            url, headers={"Accept": "application/json", "User-Agent": user_agent()}
+        )
+        try:
+            with urlopen(req, timeout=self.timeout) as resp:
+                document = json.loads(resp.read())
+            schema = document.get("schema") if isinstance(document, dict) else None
+            if not str(schema or "").startswith(CATALOG_SCHEMA.split("/")[0] + "/"):
+                raise ValueError(f"not an API catalog (schema {schema!r})")
+            return entries_by_id(document)
+        except HTTPError as exc:
+            if exc.code in (404, 410):
+                return {}  # no catalogue: the grammar alone decides
+            reason = f"HTTP {exc.code}"
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            reason = f"{type(exc).__name__}: {exc}"[:200]
+        raise ApiCallError(
+            0,
+            {
+                "code": "api.catalog_unreadable",
+                "detail": (
+                    f"cannot read the operation catalog at {url} ({reason}); "
+                    "an operation off list/get/create/update/delete needs it "
+                    "for its declared method and path"
+                ),
+            },
+        )
 
     def call(self, operation_id: str, **params) -> Any:
         """Run ``operation_id`` with ``params``; the decoded JSON answer.
@@ -181,7 +208,7 @@ class ApiClient:
             require_secure_transport(url)
             headers["Authorization"] = f"Bearer {self.api_key}"
         data = None
-        if method != "GET":
+        if method in WRITE_METHODS:
             headers[IDEMPOTENCY_KEY_HEADER] = str(uuid.uuid4())
             headers["Content-Type"] = "application/json"
             data = json.dumps(body or {}).encode()
