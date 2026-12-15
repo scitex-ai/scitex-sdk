@@ -19,6 +19,13 @@ class AccessError(Exception):
         super().__init__(message)
 
 
+class ProjectNotFound(AccessError):
+    """The named project is absent or not this user's: one answer for both."""
+
+    def __init__(self, message: str = "Project not available"):
+        super().__init__(message, 404)
+
+
 class CapabilityUnavailable(Exception):
     """The host has not supplied the requested authorized capability."""
 
@@ -141,7 +148,7 @@ def project_access(
     if resolution.state == project_context.STATE_UNAVAILABLE:
         raise CapabilityUnavailable("Project provider is unavailable")
     if not resolution.ok:
-        raise AccessError("Project not available", 404)
+        raise ProjectNotFound()
     storage = _provider("SCITEX_PROJECT_STORAGE")
     project = resolution.project
 
@@ -367,6 +374,7 @@ __all__ = [
     "CapabilityUnavailable",
     "DownloadLink",
     "ProjectAccess",
+    "ProjectNotFound",
     "StorageBudget",
     "StorageRefused",
     "StoreAccess",
