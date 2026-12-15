@@ -14,6 +14,8 @@ All notable changes to `scitex-sdk`.
   `TierRateLimiter.check` returns a `RateLimitState`; a host limiter that
   returns nothing keeps working. Limits stay per key for keyed callers and
   per client IP (IPv6 /64, through `SCITEX_API_CLIENT_IP`) for anonymous ones.
+- `SCITEX_API_RATE_BUCKETS` accepts a `per_hour` window (3600 s) besides
+  `per_minute` and `per_day`, with the same headers and 429.
 - Hosted MCP answers the same rate-limit headers on `tools/call`, names the
   state in `_meta.rate_limit`, and a refused call is an `isError` result with
   the `api.rate_limited` problem, `_meta.retry_after` and `Retry-After`.

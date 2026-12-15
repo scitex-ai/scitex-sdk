@@ -18,7 +18,8 @@ Host settings (all optional; nothing is public until the host says so):
 ``SCITEX_API_POOLS``
     ``{pool: slots}`` for synchronous tiered calls (pool = profile name).
 ``SCITEX_API_RATE_BUCKETS``
-    per-class ``{"per_minute": n, "per_day": n}`` for :class:`TierRateLimiter`.
+    per-class ``{"per_minute": n, "per_hour": n, "per_day": n}`` (any
+    subset) for :class:`TierRateLimiter`.
 ``SCITEX_API_ADMISSION``
     ``admit(decision, op, caller, request) -> TierDecision | None``: the host's
     credit gate (calls rated to the caller) and promotion-budget check

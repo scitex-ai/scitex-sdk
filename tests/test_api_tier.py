@@ -478,6 +478,57 @@ def test_the_limiter_reports_the_state_of_its_tightest_window():
     ) and isinstance(state, RateLimitState)
 
 
+HOURLY = {"public": {"per_minute": None, "per_hour": 3, "per_day": None}}
+
+
+def test_an_hourly_window_is_announced_and_enforced():
+    # Arrange: 30 s into the hour, so 3570 s are left in its window
+    with override_settings(SCITEX_API_RATE_BUCKETS=HOURLY):
+        _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+        # Act
+        second = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    assert (second["RateLimit-Policy"], second["RateLimit"]) == (
+        '"per_hour";q=3;w=3600',
+        '"per_hour";r=1;t=3570',
+    )
+
+
+def test_an_hourly_window_refuses_past_its_limit_until_the_next_hour():
+    # Arrange
+    with override_settings(SCITEX_API_RATE_BUCKETS=HOURLY):
+        for _ in range(3):
+            _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+        # Act
+        limited = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+        CLOCK.now += 3_600
+        admitted = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    assert (
+        limited.status_code,
+        limited.json()["code"],
+        limited["Retry-After"],
+        admitted.status_code,
+    ) == (429, "api.rate_limited", "3571", 200)
+
+
+def test_the_hourly_window_is_reported_when_it_is_the_tightest():
+    # Arrange
+    limiter = TierRateLimiter(
+        buckets={"member": {"per_minute": 10, "per_hour": 2, "per_day": 100}},
+        clock=lambda: CLOCK.now,
+    )
+    caller = leaf.caller(_bearer_request("member-key"))
+    # Act
+    state = limiter.check(caller, leaf.OPERATIONS[0], _bearer_request("member-key"))
+    # Assert
+    assert (state.name, state.remaining, state.headers()["RateLimit-Policy"]) == (
+        "per_hour",
+        1,
+        '"per_minute";q=10;w=60, "per_hour";q=2;w=3600, "per_day";q=100;w=86400',
+    )
+
+
 def _bearer_request(token):
     from django.test import RequestFactory
 

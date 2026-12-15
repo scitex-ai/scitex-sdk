@@ -30,7 +30,7 @@ DEFAULT_RATE_BUCKETS = {
 
 
 #: The fixed windows of :class:`TierRateLimiter`: bucket key and seconds.
-RATE_WINDOWS = (("per_minute", 60), ("per_day", 86_400))
+RATE_WINDOWS = (("per_minute", 60), ("per_hour", 3_600), ("per_day", 86_400))
 
 
 @dataclass(frozen=True)
@@ -160,7 +160,7 @@ class SlotPools:
 class TierRateLimiter:
     """A ``SCITEX_API_RATE_LIMITER`` with per-class buckets (§12.3).
 
-    Fixed windows per minute and per day, per rate key (the token for keys, the
+    Fixed windows per minute, per hour and per day, per rate key (the token for keys, the
     client IP /64 for anonymous callers), with limits per priority class from
     ``SCITEX_API_RATE_BUCKETS`` over :data:`DEFAULT_RATE_BUCKETS`. A refusal is
     429 ``api.rate_limited`` with ``Retry-After``, ``RateLimit-Policy`` and
