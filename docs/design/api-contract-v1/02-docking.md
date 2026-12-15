@@ -21,6 +21,16 @@ build_plugin      scitex.apis            (API-*), contract major         MCP    
   configure its service URL (§3.2). Then admit it:
   - first-party: by `SCITEX_API_TRUSTED_DISTRIBUTIONS` (today `("scitex-*", "figrecipe")`);
   - third-party: by an approved `AppsModule` (§3.7).
+- **Enable, per operation.** Admitting a distribution exposes none of its operations. The host
+  opts each one in with `SCITEX_API_ENABLED_OPERATIONS`: operation ids (`scholar.papers.list`) or
+  fnmatch patterns over them (`stats.*`), case-sensitive; `"*"` enables everything. Default deny:
+  a leaf that declares a new operation is invisible until the host lists it, so installing a newer
+  or riskier leaf never widens the API by itself. `admitted_plugins()` returns each plugin
+  restricted to its enabled routes, so REST mounting, hosted MCP `tools/list`/`tools/call`, the
+  catalogue and OpenAPI all derive from the same set. An operation left out answers exactly what
+  a host without it answers (404 problem, or 405 when an enabled operation shares the path; no
+  MCP tool; no catalogue entry). The host's own dock, admitted by an explicit ref
+  (`admitted_plugins([HUB_REF])`), is host code and is not filtered.
 - **Undock.** Uninstall it, or remove it from the trusted set or `SCITEX_API_DOCKS`. Its paths then
   answer a 404 problem and its tools disappear from `/api/v1/mcp`. Nothing else in the Hub changes.
 - **Discovery** reads entry points and inert descriptors. It never imports leaf code before
@@ -121,7 +131,7 @@ The Hub has four discovery paths today:
 |---|---|---|
 | `scitex.apps` (sdk `plugins.py`, Hub `plugin_urlpatterns`) | first-party UI apps at `/apps/<name>/` | installed in the Hub env |
 | `scitex_hub.apps` + `scitex_hub.app_config` (Hub `app_loader.py`) | user-published apps at `/apps/u/<module>/` | `AppsModule` approved by Gitea PR merge, commit pinned |
-| `scitex.apis` | API operations at `/api/v1/<package>/` | `SCITEX_API_TRUSTED_DISTRIBUTIONS` |
+| `scitex.apis` | API operations at `/api/v1/<package>/` | `SCITEX_API_TRUSTED_DISTRIBUTIONS`, then per operation `SCITEX_API_ENABLED_OPERATIONS` |
 | Hub-native views | platform | hard-wired |
 
 In v1 there is **one dock record per distribution, with two optional facets**:
