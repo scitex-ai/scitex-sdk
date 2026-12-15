@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.26] - 2026-12-16
+
 ### Fixed
 
 - `ApiClient.call()` and `scitex-sdk api call` no longer guess a method
