@@ -99,6 +99,7 @@ CATALOG = {
             "operations": [
                 _entry("hub.users.get", "GET", "/api/v1/hub/users/{user_id}"),
                 _entry("hub.tokens.rotate", "POST", "/api/v1/hub/tokens/{token_id}/rotate"),
+                _entry("hub.jobs.logs", "GET", "/api/v1/hub/jobs/{job_id}/logs"),
             ],
         }
     ],
@@ -107,12 +108,32 @@ CATALOG = {
 
 class _Recorder(BaseHTTPRequestHandler):
     seen: list = []
+    flaky = 0
 
     def _answer(self):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length).decode() if length else ""
         self.seen.append((self.command, self.path, dict(self.headers), body))
-        if self.path == "/docs/api/catalog.json":
+        if self.path == "/nocatalog/docs/api/catalog.json":
+            status, payload = 404, {"status": 404, "code": "not_found"}
+        elif self.path == "/broken/docs/api/catalog.json":
+            status, payload = 503, {"status": 503}
+        elif self.path == "/flaky/docs/api/catalog.json":
+            _Recorder.flaky += 1
+            status, payload = (503, {}) if _Recorder.flaky == 1 else (200, CATALOG)
+        elif self.path == "/login/docs/api/catalog.json":
+            # An edge login wall (e.g. Cloudflare Access): a redirect to HTML.
+            self.send_response(302)
+            self.send_header("Location", "/login-page")
+            self.end_headers()
+            return
+        elif self.path == "/login-page":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html>sign in</html>")
+            return
+        elif self.path.endswith("/docs/api/catalog.json"):
             status, payload = 200, CATALOG
         elif "/missing" in self.path:
             status, payload = 404, {"status": 404, "code": "notes.not_found"}
@@ -132,6 +153,7 @@ class _Recorder(BaseHTTPRequestHandler):
 @pytest.fixture()
 def server():
     _Recorder.seen = []
+    _Recorder.flaky = 0
     httpd = HTTPServer(("127.0.0.1", 0), _Recorder)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -259,7 +281,7 @@ def test_cli_call_refuses_a_param_without_equals():
 
 
 def _api_requests():
-    return [seen[:2] for seen in _Recorder.seen if not seen[1].startswith("/docs/")]
+    return [seen[:2] for seen in _Recorder.seen if "/api/v1/" in seen[1]]
 
 
 def test_an_item_alias_in_place_of_a_verb_is_a_get_of_that_item(server):
@@ -317,3 +339,101 @@ def test_cli_call_resolves_an_item_alias(server):
     CliRunner().invoke(sdk_api_group(), args, env={"SCITEX_API_KEY": "k"})
     # Assert
     assert _api_requests() == [("GET", "/api/v1/hub/users/me")]
+
+
+def test_a_declared_get_action_sends_its_inputs_as_query(server):
+    # Arrange: a GET the catalogue declares off the CRUD verbs
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("hub.jobs.logs", job_id="j1", tail=20)
+    # Assert
+    assert _api_requests() == [("GET", "/api/v1/hub/jobs/j1/logs?tail=20")]
+
+
+def test_a_declared_get_carries_no_idempotency_key_and_no_body(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("hub.users.me")
+    # Assert
+    method, path, headers, body = _Recorder.seen[-1]
+    assert (method, "Idempotency-Key" in headers, body) == ("GET", False, "")
+
+
+def test_a_declared_write_carries_an_idempotency_key_and_a_json_body(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("hub.tokens.rotate", token_id="t1", note="n")
+    # Assert
+    method, path, headers, body = _Recorder.seen[-1]
+    assert (method, bool(headers.get("Idempotency-Key")), json.loads(body)) == (
+        "POST",
+        True,
+        {"note": "n"},
+    )
+
+
+@pytest.mark.parametrize("prefix", ["/broken", "/login"])
+def test_an_unreadable_catalogue_refuses_to_guess_an_undeclared_verb(server, prefix):
+    # Arrange: the host has a catalogue the client cannot read (5xx, login wall)
+    api = ApiClient(server + prefix, "k123")
+    # Act
+    call = lambda: api.call("hub.users.me")
+    # Assert
+    with pytest.raises(ApiCallError, match="catalog"):
+        call()
+
+
+@pytest.mark.parametrize("prefix", ["/broken", "/login"])
+def test_an_unreadable_catalogue_sends_no_guessed_request(server, prefix):
+    # Arrange
+    api = ApiClient(server + prefix, "k123")
+    # Act
+    with pytest.raises(ApiCallError):
+        api.call("hub.users.me")
+    # Assert
+    assert _api_requests() == []
+
+
+def test_an_unreadable_catalogue_is_read_again_on_the_next_call(server):
+    # Arrange: the first catalogue read fails, the second succeeds
+    api = ApiClient(server + "/flaky", "k123")
+    with pytest.raises(ApiCallError):
+        api.call("hub.users.me")
+    # Act
+    api.call("hub.users.me")
+    # Assert
+    assert _api_requests() == [("GET", "/flaky/api/v1/hub/users/me")]
+
+
+def test_a_crud_verb_works_while_the_catalogue_is_unreadable(server):
+    # Arrange
+    api = ApiClient(server + "/broken", "k123")
+    # Act
+    api.call("hub.projects.list", limit=1)
+    # Assert
+    assert _api_requests() == [("GET", "/broken/api/v1/hub/projects?limit=1")]
+
+
+def test_cli_call_reports_an_unreadable_catalogue_without_a_request(server):
+    # Arrange
+    from scitex_sdk.app.api_inventory import sdk_api_group
+
+    args = ["call", "hub.users.me", "--base-url", server + "/broken"]
+    # Act
+    result = CliRunner().invoke(sdk_api_group(), args, env={"SCITEX_API_KEY": "k"})
+    # Assert
+    assert (result.exit_code, _api_requests()) == (1, [])
+
+
+def test_cli_call_sends_a_declared_get_as_query(server):
+    # Arrange
+    from scitex_sdk.app.api_inventory import sdk_api_group
+
+    args = ["call", "hub.jobs.logs", "-p", "job_id=j1", "-p", "tail=5"]
+    args += ["--base-url", server]
+    # Act
+    CliRunner().invoke(sdk_api_group(), args, env={"SCITEX_API_KEY": "k"})
+    # Assert
+    assert _api_requests() == [("GET", "/api/v1/hub/jobs/j1/logs?tail=5")]

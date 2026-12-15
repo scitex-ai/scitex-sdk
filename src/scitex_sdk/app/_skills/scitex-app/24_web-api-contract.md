@@ -180,12 +180,20 @@ app (`/apps/stats/` lists `/api/v1/stats/...`). The manifest validator checks
 `actions` (kebab-case unique `id`, `title`, optional `description`,
 `operation` = `package.resource.verb`, `next`).
 
-Any operation is callable by id, because the grammar fixes method and path:
+Any operation is callable by id. A CRUD verb (`list/get/create/update/delete`)
+fixes method and path; any other verb takes its declared method and path
+from the host's catalogue (`/docs/api/catalog.json`), and an id in place of
+the verb reads that item (`hub.users.me` = `GET /api/v1/hub/users/me`):
 
     from scitex_sdk.app.api_client import ApiClient
-    ApiClient("https://scitex.ai").call("hub.projects.list", limit=5)
+    ApiClient("https://scitex.ai").call("hub.users.me")
 
     scitex-sdk api call hub.projects.list -p limit=5
 
 Both read the key from `$SCITEX_API_KEY` (or `$SCITEX_API_TOKEN`) and the
-host from `$SCITEX_API_URL`; a write carries a fresh `Idempotency-Key`.
+host from `$SCITEX_API_URL`. `GET` inputs go in the query, write inputs in a
+JSON body, and only a write carries a fresh `Idempotency-Key`. A host that
+serves no catalogue (404) falls back to the grammar (an action is `POST`);
+a catalogue that exists but cannot be read (5xx, an edge login page) raises
+`ApiCallError` code `api.catalog_unreadable` rather than sending a guessed
+request.
