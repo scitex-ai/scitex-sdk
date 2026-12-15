@@ -8,6 +8,18 @@ All notable changes to `scitex-sdk`.
 
 ### Fixed
 
+- A project-scoped API operation (REST and hosted MCP) that names a project the
+  caller cannot reach now answers 404 `api.unknown_project` (RFC 9457) with
+  `parameter: "project"` and a detail naming the value, instead of the generic
+  `api.not_found` "not found". A host provider may list the identifier forms
+  it accepts (`identifier_forms`); they appear in the detail and as
+  `accepted_forms`. Absent and not-yours remain the same answer.
+  `scitex_sdk.host.ProjectNotFound` is what `project_access` raises for it, and
+  `scitex_sdk.app.api_exec.unknown_project` builds the same problem for a
+  host's own project lookups.
+- A project token is held to its own project after the host resolves the
+  reference, so any identifier the host accepts for that project (an alias or
+  an immutable uid) passes; every other project is still a 403.
 - The element inspector threw `Cannot read properties of undefined (reading 'toLowerCase')` on a keydown event without a `key` (password-manager autofill, synthetic events), so pages showed "Something on this page failed to load" on every load. Such an event is now ignored.
 
 ## [0.5.21] - 2026-12-13

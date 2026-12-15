@@ -183,11 +183,11 @@ def local_caller() -> ApiCaller:
 
 def local_project(caller, project_id: str, write: bool):
     """A local project directory as the host's ProjectAccess."""
-    from scitex_sdk.host import AccessError, ProjectAccess
+    from scitex_sdk.host import ProjectAccess, ProjectNotFound
 
     root = Path(project_id).expanduser()
     if not root.is_dir():
-        raise AccessError("Project not available", 404)
+        raise ProjectNotFound()
     return ProjectAccess(str(root), root.name, root.resolve(), can_write=True)
 
 
