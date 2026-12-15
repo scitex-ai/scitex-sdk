@@ -44,14 +44,20 @@ from __future__ import annotations
 
 import fnmatch
 import json
-import threading
 import time
 import uuid
-from collections import OrderedDict
 
 import scitex_logging as slogging
 
-from .api_exec import ApiCaller, ApiProblem, ApiResult, execute, params_digest
+from ._api_idempotency import CacheIdempotencyStore, InMemoryIdempotencyStore
+from .api_exec import (
+    ApiCaller,
+    ApiProblem,
+    ApiResult,
+    execute,
+    params_digest,
+    refuse_scope,
+)
 from .api_ops import API_PREFIX, operation_of, redact_secrets
 from .api_plugin import ApiPluginContractError
 from .api_tier import (
@@ -61,6 +67,7 @@ from .api_tier import (
     decide,
     key_hint,
     key_link,
+    rate_limit_headers,
     run_tiered,
 )
 
@@ -70,54 +77,6 @@ _LOG = slogging.getLogger(__name__)
 
 #: Plugins discovered but not mounted, with the reason (for host diagnostics).
 REFUSED: dict = {}
-
-
-class InMemoryIdempotencyStore:
-    """A bounded single-process idempotency store (tests, local hosts)."""
-
-    def __init__(self, capacity: int = 10_000):
-        self._data: OrderedDict = OrderedDict()
-        self._lock = threading.Lock()
-        self._capacity = capacity
-
-    def get(self, key):
-        with self._lock:
-            return self._data.get(key)
-
-    def put(self, key, digest, status, body):
-        with self._lock:
-            self._data[key] = (digest, status, body)
-            while len(self._data) > self._capacity:
-                self._data.popitem(last=False)
-
-
-class CacheIdempotencyStore:
-    """Idempotency keys in the host's Django cache (shared across workers).
-
-    Keys live ``timeout`` seconds (default 24 h, the replay window clients
-    are promised). A host whose cache is per-process should use a shared
-    backend (Redis) for this to hold across workers.
-    """
-
-    def __init__(self, timeout: int = 24 * 3600, alias: str = "default"):
-        self.timeout = timeout
-        self.alias = alias
-
-    def _key(self, key) -> str:
-        import hashlib
-
-        return "scitex-api-idem:" + hashlib.sha256(repr(key).encode()).hexdigest()
-
-    def get(self, key):
-        from django.core.cache import caches
-
-        value = caches[self.alias].get(self._key(key))
-        return tuple(value) if value is not None else None
-
-    def put(self, key, digest, status, body):
-        from django.core.cache import caches
-
-        caches[self.alias].set(self._key(key), (digest, status, body), self.timeout)
 
 
 def _hook(name: str, *, required: bool = False):
@@ -213,6 +172,7 @@ def operation_view(plugin, route):
         started = time.monotonic()
         caller: ApiCaller | None = None
         tiered: TieredCall | None = None
+        rate_headers: dict = {}
         try:
             if request.method != op.method:
                 raise ApiProblem(
@@ -247,7 +207,10 @@ def operation_view(plugin, route):
                 raise ApiProblem(403, "api.csrf_failed", "CSRF verification failed")
             limiter = _hook("SCITEX_API_RATE_LIMITER")
             if limiter is not None:
-                limiter.check(caller, op, request)
+                rate_headers = rate_limit_headers(limiter.check(caller, op, request))
+            # Who may call comes before what the call must carry: a key that
+            # lacks the scope learns that, not that a header is missing.
+            refuse_scope(op, caller)
             request_bytes = _body_size(request)
             raw = _raw_params(request)
             idem_key = None
@@ -308,6 +271,11 @@ def operation_view(plugin, route):
             response = _response(result)
         except ApiProblem as problem:
             response = _problem(problem, request_id)
+        # Every answer after the limiter says where the caller stands, so an
+        # agent paces itself instead of meeting the 429 (whose own headers win).
+        for name, value in rate_headers.items():
+            if not response.has_header(name):
+                response[name] = value
         response["X-Request-Id"] = request_id
         # API-Q002: every response names the class the host assigned.
         response[PRIORITY_HEADER] = (

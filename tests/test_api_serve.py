@@ -89,6 +89,20 @@ def test_a_read_token_cannot_write(api):
     assert response.json()["code"] == "api.insufficient_scope"
 
 
+def test_a_read_token_without_an_idempotency_key_is_refused_by_scope(api):
+    # Arrange: the scope is the real reason; a key would not help
+    url = "/api/v1/notes/notes"
+    # Act
+    response = _post(
+        api, url, {"project": "o/p", "title": "x"}, token="read-token", key=None
+    )
+    # Assert
+    assert (response.status_code, response.json()["code"]) == (
+        403,
+        "api.insufficient_scope",
+    )
+
+
 def test_a_write_needs_an_idempotency_key(api):
     # Arrange
     url = "/api/v1/notes/notes/n1/archive"

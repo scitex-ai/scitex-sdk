@@ -53,6 +53,8 @@ EXAMPLE_LANGUAGES = {"curl": "bash", "python": "python", "cli": "bash", "mcp": "
 #:   /docs/skills/<distribution>/[<namespace>/<name>/]
 DOCS_API_ROOT = "/docs/api/"
 DOCS_SKILLS_ROOT = "/docs/skills/"
+#: Where a host serves the whole catalogue as JSON (``ApiClient`` reads it).
+CATALOG_PATH = DOCS_API_ROOT + "catalog.json"
 
 
 def api_docs_path(distribution: str, operation_id: str = "") -> str:

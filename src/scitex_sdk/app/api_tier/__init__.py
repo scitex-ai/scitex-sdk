@@ -47,9 +47,12 @@ from ._capacity import (
     CLASS_SHARE,
     DEFAULT_POOL_SLOTS,
     DEFAULT_RATE_BUCKETS,
+    RATE_WINDOWS,
+    RateLimitState,
     SlotPools,
     TierRateLimiter,
     class_limit,
+    rate_limit_headers,
 )
 from ._config import PublicTier, PublicTierConfigError, TierEntry, public_tier
 from ._decision import (
@@ -82,11 +85,13 @@ __all__ = [
     "PRIORITY_CLASSES",
     "PRIORITY_HEADER",
     "PROFILES",
+    "RATE_WINDOWS",
     "SPONSORED_USAGE_KIND",
     "LimitsProfile",
     "Measurement",
     "PublicTier",
     "PublicTierConfigError",
+    "RateLimitState",
     "SlotPools",
     "TierDecision",
     "TierEntry",
@@ -106,5 +111,6 @@ __all__ = [
     "profile_for",
     "profiles",
     "public_tier",
+    "rate_limit_headers",
     "run_tiered",
 ]

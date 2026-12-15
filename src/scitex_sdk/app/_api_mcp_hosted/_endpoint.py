@@ -23,7 +23,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from ..api_exec import ApiCaller, ApiProblem, problem_from
 from ..api_mcp import McpToolSpec, tool_specs
 from ..api_plugin import ApiPluginContractError
-from ._call import call_hosted_tool
+from ._call import (
+    IDEMPOTENCY_ARGUMENT,
+    call_hosted_tool,
+    takes_idempotency_argument,
+)
 from ._policy import anonymous_caller, denial, resolve_tiers
 from ._wire import (
     INVALID_PARAMS,
@@ -140,6 +144,20 @@ class HostedMcp:
             # A project token's tools default `project` to its project.
             schema = dict(schema)
             schema["required"] = [r for r in schema["required"] if r != "project"]
+        if takes_idempotency_argument(spec.operation):
+            # Optional: REST requires a key; MCP accepts one so a client
+            # that cannot set `_meta` can still retry a write safely.
+            schema = dict(schema)
+            schema["properties"] = {
+                **schema["properties"],
+                IDEMPOTENCY_ARGUMENT: {
+                    "type": "string",
+                    "description": (
+                        "Optional client key; a retry with the same key and "
+                        "arguments replays the first answer"
+                    ),
+                },
+            }
         tool = {
             "name": spec.name,
             "title": spec.title,
@@ -325,6 +343,7 @@ class HostedMcp:
                 idempotency_key=(
                     meta.get("idempotency_key") if isinstance(meta, dict) else None
                 ),
+                headers=out_headers,
             )
             out_headers["X-Request-Id"] = call_id
             return result

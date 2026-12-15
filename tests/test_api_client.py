@@ -86,6 +86,25 @@ def test_request_for_refuses_an_item_operation_without_its_id():
         call()
 
 
+def _entry(operation_id, method, path):
+    return {"operation_id": operation_id, "method": method, "path": path}
+
+
+#: What a host serves at /docs/api/catalog.json (only the keys the client reads).
+CATALOG = {
+    "schema": "scitex.api-catalog/1",
+    "packages": [
+        {
+            "package": "hub",
+            "operations": [
+                _entry("hub.users.get", "GET", "/api/v1/hub/users/{user_id}"),
+                _entry("hub.tokens.rotate", "POST", "/api/v1/hub/tokens/{token_id}/rotate"),
+            ],
+        }
+    ],
+}
+
+
 class _Recorder(BaseHTTPRequestHandler):
     seen: list = []
 
@@ -93,7 +112,9 @@ class _Recorder(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length).decode() if length else ""
         self.seen.append((self.command, self.path, dict(self.headers), body))
-        if "/missing" in self.path:
+        if self.path == "/docs/api/catalog.json":
+            status, payload = 200, CATALOG
+        elif "/missing" in self.path:
             status, payload = 404, {"status": 404, "code": "notes.not_found"}
         else:
             status, payload = 200, {"data": {"ok": True}}
@@ -235,3 +256,64 @@ def test_cli_call_refuses_a_param_without_equals():
     result = CliRunner().invoke(sdk_api_group(), args)
     # Assert
     assert result.exit_code != 0
+
+
+def _api_requests():
+    return [seen[:2] for seen in _Recorder.seen if not seen[1].startswith("/docs/")]
+
+
+def test_an_item_alias_in_place_of_a_verb_is_a_get_of_that_item(server):
+    # Arrange: hub.users.me reads the item `me` of hub.users.get
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("hub.users.me")
+    # Assert
+    assert _api_requests() == [("GET", "/api/v1/hub/users/me")]
+
+
+def test_an_action_verb_takes_its_method_and_path_from_the_catalogue(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("hub.tokens.rotate", token_id="t1")
+    # Assert
+    assert _api_requests() == [("POST", "/api/v1/hub/tokens/t1/rotate")]
+
+
+def test_the_catalogue_is_read_once_per_client(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("hub.users.me")
+    api.call("hub.users.me")
+    # Assert
+    assert [s[1] for s in _Recorder.seen].count("/docs/api/catalog.json") == 1
+
+
+def test_a_crud_verb_needs_no_catalogue(server):
+    # Arrange
+    api = ApiClient(server, "k123")
+    # Act
+    api.call("hub.projects.list")
+    # Assert
+    assert [s[1] for s in _Recorder.seen] == ["/api/v1/hub/projects"]
+
+
+def test_without_a_catalogue_an_unknown_verb_falls_back_to_the_grammar(server):
+    # Arrange: a host that serves no catalogue
+    api = ApiClient(server + "/nocatalog", "k123")
+    # Act
+    api.call("stats.tests.run", data=[1])
+    # Assert
+    assert _api_requests()[-1] == ("POST", "/nocatalog/api/v1/stats/tests/run")
+
+
+def test_cli_call_resolves_an_item_alias(server):
+    # Arrange
+    from scitex_sdk.app.api_inventory import sdk_api_group
+
+    args = ["call", "hub.users.me", "--base-url", server]
+    # Act
+    CliRunner().invoke(sdk_api_group(), args, env={"SCITEX_API_KEY": "k"})
+    # Assert
+    assert _api_requests() == [("GET", "/api/v1/hub/users/me")]
