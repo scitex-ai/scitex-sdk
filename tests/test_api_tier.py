@@ -345,6 +345,196 @@ def test_the_rate_limiter_hook_follows_a_changed_bucket_setting():
     assert limited.status_code == 429
 
 
+MEMBER_POLICY = '"per_minute";q=120;w=60, "per_day";q=10000;w=86400'
+
+
+def test_a_successful_call_carries_the_rate_limit_policy():
+    # Arrange
+    # Act
+    response = _post("/api/v1/calc/sums/run", {"values": [1]}, token="member-key")
+    # Assert
+    assert (response.status_code, response["RateLimit-Policy"]) == (
+        200,
+        MEMBER_POLICY,
+    )
+
+
+def test_a_successful_call_carries_the_tightest_window_state():
+    # Arrange: 30 s into the minute, so 30 s are left in the window
+    _post("/api/v1/calc/sums/run", {"values": [1]}, token="member-key")
+    # Act
+    response = _post("/api/v1/calc/sums/run", {"values": [1]}, token="member-key")
+    # Assert
+    assert response["RateLimit"] == '"per_minute";r=118;t=30'
+
+
+def test_a_problem_answer_after_the_limiter_carries_the_rate_limit_state():
+    # Arrange
+    # Act
+    response = _post("/api/v1/calc/sums/run", {}, token="member-key")
+    # Assert
+    assert (response.status_code, response["RateLimit"]) == (
+        400,
+        '"per_minute";r=119;t=30',
+    )
+
+
+def test_the_rate_limit_is_kept_per_key():
+    # Arrange
+    for _ in range(3):
+        _post("/api/v1/calc/sums/run", {"values": [1]}, token="member-key")
+    # Act
+    other = _post("/api/v1/calc/sums/run", {"values": [1]}, token="member-key-2")
+    # Assert
+    assert other["RateLimit"] == '"per_minute";r=119;t=30'
+
+
+def test_an_anonymous_call_shows_the_public_bucket_of_its_ip():
+    # Arrange
+    _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Act
+    response = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    assert (response["RateLimit-Policy"], response["RateLimit"]) == (
+        '"per_minute";q=5;w=60, "per_day";q=100;w=86400',
+        '"per_minute";r=3;t=30',
+    )
+
+
+def forwarded_client_ip(request):
+    """A proxy-aware client IP hook: the address a trusted proxy forwarded."""
+    return request.headers.get("X-Test-Client-Ip", "")
+
+
+def test_anonymous_calls_are_limited_per_proxy_forwarded_ip():
+    # Arrange: every call reaches the host from one proxy address
+    def call(client_ip):
+        return Client().post(
+            "/api/v1/calc/sums/run",
+            json.dumps({"values": [1]}),
+            content_type="application/json",
+            REMOTE_ADDR="10.0.0.1",
+            HTTP_X_TEST_CLIENT_IP=client_ip,
+        )
+
+    with override_settings(
+        SCITEX_API_CLIENT_IP="tests.test_api_tier.forwarded_client_ip"
+    ):
+        for _ in range(5):
+            call("203.0.113.7")
+        # Act
+        same = call("203.0.113.7")
+        other = call("198.51.100.1")
+    # Assert
+    assert (same.status_code, other.status_code, other["RateLimit"]) == (
+        429,
+        200,
+        '"per_minute";r=4;t=30',
+    )
+
+
+def test_a_refused_call_is_a_retryable_rate_limited_problem():
+    # Arrange
+    for _ in range(5):
+        _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Act
+    limited = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    body = limited.json()
+    assert (
+        limited.status_code,
+        limited["Content-Type"],
+        body["code"],
+        body["retryable"],
+        limited["Retry-After"],
+        limited["RateLimit"],
+    ) == (
+        429,
+        "application/problem+json",
+        "api.rate_limited",
+        True,
+        "31",
+        '"per_minute";r=0;t=31',
+    )
+
+
+def test_the_limiter_reports_the_state_of_its_tightest_window():
+    # Arrange
+    from scitex_sdk.app.api_tier import RateLimitState
+
+    limiter = TierRateLimiter(
+        buckets={"member": {"per_minute": 10, "per_day": 2}}, clock=lambda: CLOCK.now
+    )
+    caller = leaf.caller(_bearer_request("member-key"))
+    op = leaf.OPERATIONS[0]
+    # Act
+    state = limiter.check(caller, op, _bearer_request("member-key"))
+    # Assert
+    assert (state.name, state.limit, state.remaining, state.reset) == (
+        "per_day",
+        2,
+        1,
+        86_370,
+    ) and isinstance(state, RateLimitState)
+
+
+HOURLY = {"public": {"per_minute": None, "per_hour": 3, "per_day": None}}
+
+
+def test_an_hourly_window_is_announced_and_enforced():
+    # Arrange: 30 s into the hour, so 3570 s are left in its window
+    with override_settings(SCITEX_API_RATE_BUCKETS=HOURLY):
+        _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+        # Act
+        second = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    assert (second["RateLimit-Policy"], second["RateLimit"]) == (
+        '"per_hour";q=3;w=3600',
+        '"per_hour";r=1;t=3570',
+    )
+
+
+def test_an_hourly_window_refuses_past_its_limit_until_the_next_hour():
+    # Arrange
+    with override_settings(SCITEX_API_RATE_BUCKETS=HOURLY):
+        for _ in range(3):
+            _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+        # Act
+        limited = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+        CLOCK.now += 3_600
+        admitted = _post("/api/v1/calc/sums/run", {"values": [1]}, key=None)
+    # Assert
+    assert (
+        limited.status_code,
+        limited.json()["code"],
+        limited["Retry-After"],
+        admitted.status_code,
+    ) == (429, "api.rate_limited", "3571", 200)
+
+
+def test_the_hourly_window_is_reported_when_it_is_the_tightest():
+    # Arrange
+    limiter = TierRateLimiter(
+        buckets={"member": {"per_minute": 10, "per_hour": 2, "per_day": 100}},
+        clock=lambda: CLOCK.now,
+    )
+    caller = leaf.caller(_bearer_request("member-key"))
+    # Act
+    state = limiter.check(caller, leaf.OPERATIONS[0], _bearer_request("member-key"))
+    # Assert
+    assert (state.name, state.remaining, state.headers()["RateLimit-Policy"]) == (
+        "per_hour",
+        1,
+        '"per_minute";q=10;w=60, "per_hour";q=2;w=3600, "per_day";q=100;w=86400',
+    )
+
+
+def _bearer_request(token):
+    from django.test import RequestFactory
+
+    return RequestFactory().get("/", HTTP_AUTHORIZATION=f"Bearer {token}")
+
+
 def test_an_oversized_public_request_is_a_413():
     # Arrange
     with override_settings(

@@ -18,7 +18,8 @@ Host settings (all optional; nothing is public until the host says so):
 ``SCITEX_API_POOLS``
     ``{pool: slots}`` for synchronous tiered calls (pool = profile name).
 ``SCITEX_API_RATE_BUCKETS``
-    per-class ``{"per_minute": n, "per_day": n}`` for :class:`TierRateLimiter`.
+    per-class ``{"per_minute": n, "per_hour": n, "per_day": n}`` (any
+    subset) for :class:`TierRateLimiter`.
 ``SCITEX_API_ADMISSION``
     ``admit(decision, op, caller, request) -> TierDecision | None``: the host's
     credit gate (calls rated to the caller) and promotion-budget check
@@ -47,9 +48,12 @@ from ._capacity import (
     CLASS_SHARE,
     DEFAULT_POOL_SLOTS,
     DEFAULT_RATE_BUCKETS,
+    RATE_WINDOWS,
+    RateLimitState,
     SlotPools,
     TierRateLimiter,
     class_limit,
+    rate_limit_headers,
 )
 from ._config import PublicTier, PublicTierConfigError, TierEntry, public_tier
 from ._decision import (
@@ -82,11 +86,13 @@ __all__ = [
     "PRIORITY_CLASSES",
     "PRIORITY_HEADER",
     "PROFILES",
+    "RATE_WINDOWS",
     "SPONSORED_USAGE_KIND",
     "LimitsProfile",
     "Measurement",
     "PublicTier",
     "PublicTierConfigError",
+    "RateLimitState",
     "SlotPools",
     "TierDecision",
     "TierEntry",
@@ -106,5 +112,6 @@ __all__ = [
     "profile_for",
     "profiles",
     "public_tier",
+    "rate_limit_headers",
     "run_tiered",
 ]

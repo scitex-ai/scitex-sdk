@@ -11,10 +11,14 @@ id and the inputs alone, so one small client reaches every package::
     api.call("hub.projects.get", project_id="owner/slug")
 
 ``package.resource.verb`` gives the method and the path: a CRUD verb fixes
-both; any other verb is an action (``POST``), on an item when the
-``<resource_singular>_id`` input is given. ``GET`` inputs go in the query,
-the others in a JSON body; a write carries a fresh ``Idempotency-Key``.
-Standard library only.
+both. Any other last part is resolved through the host's catalogue
+(``/docs/api/catalog.json``, read once per client): a declared action takes
+its method and path from there, and an id in place of the verb reads that
+item (``hub.users.me`` is ``GET /api/v1/hub/users/me``, the item ``me`` of
+``hub.users.get``). A host without a catalogue falls back to the grammar: an
+action (``POST``), on an item when the ``<resource_singular>_id`` input is
+given. ``GET`` inputs go in the query, the others in a JSON body; a write
+carries a fresh ``Idempotency-Key``. Standard library only.
 """
 
 from __future__ import annotations
@@ -26,6 +30,8 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
+
+from .api_catalog import CATALOG_PATH, entries_by_id
 
 from .api_ops import API_PREFIX, CRUD_VERBS, singular
 from .api_plugin import IDEMPOTENCY_KEY_HEADER
@@ -47,14 +53,45 @@ class ApiCallError(Exception):
         super().__init__(f"{status} {self.code}: {detail}".replace(" :", ":"))
 
 
-def request_for(operation_id: str, params: dict | None = None) -> tuple:
-    """``(method, path, query, body)`` of a call, from the grammar alone."""
+def _from_entry(entry: dict, inputs: dict) -> tuple:
+    """``(method, path, query, body)`` from a catalogue entry's method and path."""
+    method = str(entry["method"]).upper()
+    segments = []
+    for segment in str(entry["path"]).strip("/").split("/"):
+        if segment.startswith("{") and segment.endswith("}"):
+            name = segment[1:-1]
+            if name not in inputs:
+                raise ValueError(f"{entry['operation_id']} needs {name}")
+            segment = quote(str(inputs.pop(name)), safe="")
+        segments.append(segment)
+    path = "/" + "/".join(segments)
+    if method == "GET":
+        return method, path, inputs, None
+    return method, path, {}, inputs
+
+
+def request_for(
+    operation_id: str, params: dict | None = None, catalog: dict | None = None
+) -> tuple:
+    """``(method, path, query, body)`` of a call.
+
+    ``catalog`` (entries by operation id, :func:`.api_catalog.entries_by_id`)
+    is the host's word for an operation off the CRUD verbs; without it, or
+    for an id it does not know, the grammar alone decides.
+    """
     parts = operation_id.split(".")
     if len(parts) != 3 or not all(parts):
         raise ValueError(f"operation id {operation_id!r} must be package.resource.verb")
     package, resource, verb = parts
     inputs = dict(params or {})
     id_param = f"{singular(resource)}_id"
+    if catalog and verb not in CRUD_VERBS:
+        if operation_id in catalog:
+            return _from_entry(catalog[operation_id], inputs)
+        getter = catalog.get(f"{package}.{resource}.get")
+        if getter is not None and id_param not in inputs:
+            # `hub.users.me`: an item id where the verb would be.
+            return _from_entry(getter, {**inputs, id_param: verb})
     if verb in CRUD_VERBS:
         method, on_item, _ = CRUD_VERBS[verb]
     else:
@@ -103,6 +140,24 @@ class ApiClient:
             (os.environ[k] for k in KEY_ENVS if os.environ.get(k)), ""
         )
         self.timeout = timeout
+        self._catalog: dict | None = None
+
+    def catalog(self) -> dict:
+        """The host's catalogue entries by operation id (read once; ``{}`` if none)."""
+        if self._catalog is None:
+            self._catalog = {}
+            req = Request(
+                self.base_url + CATALOG_PATH,
+                headers={"Accept": "application/json", "User-Agent": user_agent()},
+            )
+            try:
+                with urlopen(req, timeout=self.timeout) as resp:
+                    document = json.loads(resp.read())
+                if isinstance(document, dict):
+                    self._catalog = entries_by_id(document)
+            except (OSError, ValueError, KeyError, TypeError):
+                pass  # no catalogue: the grammar alone decides
+        return self._catalog
 
     def call(self, operation_id: str, **params) -> Any:
         """Run ``operation_id`` with ``params``; the decoded JSON answer.
@@ -110,7 +165,9 @@ class ApiClient:
         Raises :class:`ApiCallError` for a non-2xx answer. A ``204`` is
         ``None``.
         """
-        method, path, query, body = request_for(operation_id, params)
+        verb = operation_id.rsplit(".", 1)[-1]
+        catalog = None if verb in CRUD_VERBS else self.catalog()
+        method, path, query, body = request_for(operation_id, params, catalog)
         url = self.base_url + path
         if query:
             url += "?" + urlencode({k: _query_value(v) for k, v in query.items()})

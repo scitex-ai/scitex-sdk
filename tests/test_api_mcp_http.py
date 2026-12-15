@@ -350,6 +350,57 @@ def test_a_client_idempotency_key_replays_a_write(mcp_host):
     assert json.loads(body)["result"]["_meta"]["idempotent_replayed"] is True
 
 
+def test_an_idempotency_key_argument_replays_a_write(mcp_host):
+    # Arrange: clients that cannot set _meta pass the key as an argument
+    url = f"{mcp_host}/api/v1/mcp-explicit"
+    arguments = {"title": "Once", "project": "alice/notes", "idempotency_key": "arg-1"}
+    _call(url, "write-token", "notes_notes_create", arguments)
+    # Act
+    result = _call(url, "write-token", "notes_notes_create", arguments)
+    # Assert
+    assert result["_meta"]["idempotent_replayed"] is True
+
+
+def test_a_write_without_an_idempotency_key_still_runs(mcp_host):
+    # Arrange
+    url = f"{mcp_host}/api/v1/mcp-explicit"
+    arguments = {"title": "Plain", "project": "alice/notes"}
+    # Act
+    result = _call(url, "write-token", "notes_notes_create", arguments)
+    # Assert
+    assert result["isError"] is False
+
+
+def test_write_tools_advertise_an_optional_idempotency_key(mcp_host):
+    # Arrange
+    url = f"{mcp_host}/api/v1/mcp-explicit"
+    message = _rpc("tools/list")
+    # Act
+    _, _, body = _post(url, message, token="write-token")
+    # Assert
+    tools = {t["name"]: t["inputSchema"] for t in json.loads(body)["result"]["tools"]}
+    write, read = tools["notes_notes_create"], tools["notes_notes_list"]
+    assert (
+        write["properties"]["idempotency_key"]["type"],
+        "idempotency_key" in write["required"],
+        "idempotency_key" in read["properties"],
+    ) == ("string", False, False)
+
+
+def test_a_problem_result_is_flagged_as_an_error(mcp_host):
+    # Arrange
+    url = f"{mcp_host}/api/v1/mcp"
+    message = _rpc(
+        "tools/call", {"name": "notes_notes_get", "arguments": {"note_id": "nope"}}
+    )
+    # Act
+    _, _, body = _post(url, message, token="read-token")
+    # Assert
+    result = json.loads(body)["result"]
+    text = json.loads(result["content"][0]["text"])
+    assert (result["isError"], text["code"]) == (True, "notes.not_found")
+
+
 # ---------------------------------------------------------------- transport
 
 

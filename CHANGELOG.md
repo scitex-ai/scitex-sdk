@@ -6,6 +6,29 @@ All notable changes to `scitex-sdk`.
 
 ## [0.5.24] - 2026-12-15
 
+### Added
+
+- v1 API rate limits are visible before a 429: every response after the
+  limiter (successes and problems) carries the IETF draft headers
+  `RateLimit-Policy` (every window of the caller's class, e.g.
+  `"per_minute";q=120;w=60, "per_day";q=10000;w=86400`) and `RateLimit`
+  (the tightest window, e.g. `"per_minute";r=118;t=30`).
+  `TierRateLimiter.check` returns a `RateLimitState`; a host limiter that
+  returns nothing keeps working. Limits stay per key for keyed callers and
+  per client IP (IPv6 /64, through `SCITEX_API_CLIENT_IP`) for anonymous ones.
+- `SCITEX_API_RATE_BUCKETS` accepts a `per_hour` window (3600 s) besides
+  `per_minute` and `per_day`, with the same headers and 429.
+- Hosted MCP answers the same rate-limit headers on `tools/call`, names the
+  state in `_meta.rate_limit`, and a refused call is an `isError` result with
+  the `api.rate_limited` problem, `_meta.retry_after` and `Retry-After`.
+- Hosted MCP write tools accept an optional `idempotency_key` argument (for
+  clients that cannot set `_meta.idempotency_key`); a retry with the same key
+  replays the first answer. Writes without one still run.
+- `ApiClient.call` and `scitex-sdk api call` resolve an operation id off the
+  CRUD verbs through the host catalogue (`/docs/api/catalog.json`): declared
+  actions take their method and path from it, and an item id in place of the
+  verb reads that item, so `hub.users.me` is `GET /api/v1/hub/users/me`.
+
 ### Changed
 
 - A host now opts in each leaf API operation it serves: `SCITEX_API_ENABLED_OPERATIONS` lists
@@ -20,6 +43,9 @@ All notable changes to `scitex-sdk`.
 
 ### Fixed
 
+- A key without the operation's scope is refused with 403
+  `api.insufficient_scope` before any request requirement, so a read-only key
+  posting a write no longer sees 400 `api.idempotency_key_required` first.
 - A project-scoped API operation (REST and hosted MCP) that names a project the
   caller cannot reach now answers 404 `api.unknown_project` (RFC 9457) with
   `parameter: "project"` and a detail naming the value, instead of the generic
