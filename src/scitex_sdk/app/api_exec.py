@@ -321,6 +321,21 @@ def problem_from(exc: BaseException) -> ApiProblem:
 ProjectResolver = Callable[[ApiCaller, str, bool], Any]
 
 
+def refuse_scope(op: ApiOperation, caller: ApiCaller) -> None:
+    """Raise 403 ``api.insufficient_scope`` unless ``caller`` may call ``op``.
+
+    A transport runs this before it asks for anything the call must carry
+    (an ``Idempotency-Key``, a body): a key without the scope is told so.
+    """
+    if not op.public and not scope_granted(op.scope, caller.scopes):
+        raise ApiProblem(
+            403,
+            "api.insufficient_scope",
+            f"this operation needs the scope {op.scope}",
+            extra={"required_scope": op.scope},
+        )
+
+
 def _project_identifier_forms() -> tuple[str, ...]:
     """The identifier forms the host's project provider accepts, if it says.
 
@@ -405,13 +420,7 @@ def execute(
     """
     request_id = request_id or uuid.uuid4().hex
     try:
-        if not op.public and not scope_granted(op.scope, caller.scopes):
-            raise ApiProblem(
-                403,
-                "api.insufficient_scope",
-                f"this operation needs the scope {op.scope}",
-                extra={"required_scope": op.scope},
-            )
+        refuse_scope(op, caller)
         params = validate_params(op, raw_params)
         call = ApiCall(
             operation=op,
@@ -503,6 +512,7 @@ __all__ = [
     "execute",
     "params_digest",
     "problem_from",
+    "refuse_scope",
     "unknown_project",
     "validate_params",
 ]

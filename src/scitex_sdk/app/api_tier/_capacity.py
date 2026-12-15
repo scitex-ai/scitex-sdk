@@ -12,6 +12,7 @@ import math
 import time
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 
 from ._decision import TierDecision, decide
 from ._profiles import setting
@@ -26,6 +27,57 @@ DEFAULT_RATE_BUCKETS = {
     "member": {"per_minute": 120, "per_day": 10000},
     "paid": {"per_minute": 600, "per_day": None},
 }
+
+
+#: The fixed windows of :class:`TierRateLimiter`: bucket key and seconds.
+RATE_WINDOWS = (("per_minute", 60), ("per_hour", 3_600), ("per_day", 86_400))
+
+
+@dataclass(frozen=True)
+class RateLimitState:
+    """Where a caller stands in its tightest rate window, after this call.
+
+    ``policies`` are every window of the caller's class as
+    ``(name, limit, seconds)``; ``name``/``limit``/``remaining``/``reset``
+    describe the window with the fewest calls left (``reset`` in seconds).
+    The IETF ``RateLimit`` header fields draft names both, so a client can
+    pace itself before it ever meets a 429.
+    """
+
+    policies: tuple
+    name: str
+    limit: int
+    remaining: int
+    reset: int
+
+    def headers(self) -> dict:
+        """``RateLimit-Policy`` (every window) and ``RateLimit`` (the tightest)."""
+        return {
+            "RateLimit-Policy": ", ".join(
+                f'"{name}";q={limit};w={seconds}'
+                for name, limit, seconds in self.policies
+            ),
+            "RateLimit": f'"{self.name}";r={self.remaining};t={self.reset}',
+        }
+
+    def as_meta(self) -> dict:
+        """The same state as a JSON object (hosted MCP ``_meta.rate_limit``)."""
+        return {
+            "policy": self.name,
+            "limit": self.limit,
+            "remaining": self.remaining,
+            "reset_seconds": self.reset,
+        }
+
+
+def rate_limit_headers(state) -> dict:
+    """The headers of what a ``SCITEX_API_RATE_LIMITER`` hook returned.
+
+    A host's own limiter may return nothing (the hook contract only asks it
+    to raise a 429); then there is nothing to announce.
+    """
+    headers = getattr(state, "headers", None)
+    return dict(headers()) if callable(headers) else {}
 
 
 def _problem(*args, **kwargs):
@@ -108,11 +160,13 @@ class SlotPools:
 class TierRateLimiter:
     """A ``SCITEX_API_RATE_LIMITER`` with per-class buckets (§12.3).
 
-    Fixed windows per minute and per day, per rate key (the token for keys, the
+    Fixed windows per minute, per hour and per day, per rate key (the token for keys, the
     client IP /64 for anonymous callers), with limits per priority class from
     ``SCITEX_API_RATE_BUCKETS`` over :data:`DEFAULT_RATE_BUCKETS`. A refusal is
     429 ``api.rate_limited`` with ``Retry-After``, ``RateLimit-Policy`` and
-    ``RateLimit`` (API-H002).
+    ``RateLimit`` (API-H002); an admitted call returns its
+    :class:`RateLimitState`, which the host answers as the same headers on
+    every response.
 
     Without explicit ``buckets`` the setting is read on every check, not once:
     the host builds this hook once and keeps it, so a value read at build time
@@ -140,40 +194,56 @@ class TierRateLimiter:
         )
         return {**DEFAULT_RATE_BUCKETS, **dict(configured or {})}
 
-    def check(self, caller, operation, request, decision: TierDecision | None = None):
+    def check(
+        self, caller, operation, request, decision: TierDecision | None = None
+    ) -> RateLimitState | None:
+        """Count the call; the state of its tightest window, or a 429 problem.
+
+        ``None`` when the caller's class has no window at all.
+        """
         decision = decision or decide(operation, caller, request)
         bucket = self.buckets.get(decision.priority_class) or {}
         now = self._clock()
         cache = _cache()
-        for name, seconds in (("per_minute", 60), ("per_day", 86400)):
-            limit = bucket.get(name)
-            if not limit:
-                continue
+        policies = tuple(
+            (name, int(bucket[name]), seconds)
+            for name, seconds in RATE_WINDOWS
+            if bucket.get(name)
+        )
+        tightest = None
+        for name, limit, seconds in policies:
             window = int(now // seconds)
             key = f"scitex-api-rate:{decision.rate_key}:{name}:{window}"
-            if _incr(cache, key, seconds + 5) <= int(limit):
-                continue
-            retry = int((window + 1) * seconds - now) + 1
-            raise _problem(
-                429,
-                "api.rate_limited",
-                f"the {decision.priority_class} rate limit is {limit} calls "
-                f"{name.replace('_', ' ')}",
-                retryable=True,
-                headers={
-                    "Retry-After": str(retry),
-                    "RateLimit-Policy": f'"{name}";q={limit};w={seconds}',
-                    "RateLimit": f'"{name}";r=0;t={retry}',
-                },
-                extra={"priority_class": decision.priority_class},
+            used = _incr(cache, key, seconds + 5)
+            end = (window + 1) * seconds
+            if used > limit:
+                retry = int(end - now) + 1
+                state = RateLimitState(policies, name, limit, 0, retry)
+                raise _problem(
+                    429,
+                    "api.rate_limited",
+                    f"the {decision.priority_class} rate limit is {limit} calls "
+                    f"{name.replace('_', ' ')}",
+                    retryable=True,
+                    headers={"Retry-After": str(retry), **state.headers()},
+                    extra={"priority_class": decision.priority_class},
+                )
+            state = RateLimitState(
+                policies, name, limit, limit - used, max(1, math.ceil(end - now))
             )
+            if tightest is None or state.remaining < tightest.remaining:
+                tightest = state
+        return tightest
 
 
 __all__ = [
     "CLASS_SHARE",
     "DEFAULT_POOL_SLOTS",
     "DEFAULT_RATE_BUCKETS",
+    "RATE_WINDOWS",
+    "RateLimitState",
     "SlotPools",
     "TierRateLimiter",
     "class_limit",
+    "rate_limit_headers",
 ]
