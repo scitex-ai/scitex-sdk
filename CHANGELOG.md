@@ -4,6 +4,18 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Changed
+
+- A host now opts in each leaf API operation it serves: `SCITEX_API_ENABLED_OPERATIONS` lists
+  operation ids or fnmatch patterns (`scholar.papers.list`, `stats.*`). **Default deny**: a
+  plugin from a trusted distribution exposes nothing until its operations are listed, so a leaf
+  declaring a new operation no longer widens a host's API by itself. `admitted_plugins()` returns
+  each plugin restricted to its enabled operations, so REST, hosted MCP (`tools/list`,
+  `tools/call`), the catalogue and OpenAPI all agree; an operation left out answers 404 like an
+  undeclared route. Plugins a host admits by explicit ref (its own dock) are not filtered.
+  Upgrading hosts: set `SCITEX_API_ENABLED_OPERATIONS = ("*",)` to keep the previous behaviour.
+  `api_serve.NOT_ENABLED` names, per plugin, the declared operations that are not enabled.
+
 ### Fixed
 
 - A project-scoped API operation (REST and hosted MCP) that names a project the
