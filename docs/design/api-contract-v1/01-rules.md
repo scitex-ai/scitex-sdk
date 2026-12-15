@@ -22,7 +22,9 @@ Families defined in other parts:
 
 **Layer** is where the rule is enforced: **D** = declaration time (the SDK constructor raises),
 **C** = CI (the contract test and the `scitex-dev` audit), **R** = runtime (the host refuses or
-answers with a problem). **State** is the state on `develop` on 2026-11-28.
+answers with a problem), **W** = warning (`api_rules.grammar_warnings`: a host lists it in CI; it never
+refuses a declaration or a mount, and becomes an error only after every live operation that trips it
+has been renamed with a deprecated alias). **State** is the state on `develop` on 2026-11-28.
 
 ### 1.1 Docking and declaration — `API-D`
 
@@ -44,11 +46,13 @@ answers with a problem). **State** is the state on `develop` on 2026-11-28.
 |---|---|---|---|
 | API-R001 | URL = `/api/v1/<package>/<resource>[/{<resource_singular>_id}][/<action>]`. Nothing deeper. | D | shipped |
 | API-R002 | `<package>`, `<resource>` and `<action>` are lowercase kebab-case, `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`. | D | shipped |
-| API-R003 | `<resource>` is a plural noun (lexical check: ends in `s`). | D | shipped |
+| API-R003 | `<resource>` is a plural noun (lexical check: ends in `s`, not `ss`: `accesses`, never `access`). | D | shipped (`ss`: 0.5.25) |
 | API-R004 | No trailing slash. `/api/v1/dataset/datasets/` is a 404 problem whose `detail` names the canonical path. | R | partial (404 problem, no hint yet) |
 | API-R005 | Project scoping uses the `project` parameter, never path nesting. A package's per-project singleton is the item `<package>/projects/{project_id}`. | D | shipped (`project_scoped=True`) |
 | API-R006 | Reserved top-level paths outside the package grammar: `GET /api/v1/operations` (the live operation list), `GET /api/v1/openapi.json`, `/api/v1/mcp` and `GET /api/v1/health`. No package may be named `operations`, `openapi.json`, `mcp` or `health`. | D, R | **new** |
-| API-R007 | `<package>` is the distribution name without the `scitex-` prefix (`scitex-live-paper` → `live-paper`, `figrecipe` → `figrecipe`). The Hub is `hub`. | D, C | **new** check |
+| API-R007 | `<package>` is the product name: the distribution name without the `scitex-` prefix (`scitex-live-paper` → `live-paper`, `figrecipe` → `figrecipe`). The Hub is `hub`. A package named `scitex` or `scitex-*` is refused. | D | shipped (0.5.25) |
+| API-R008 | `<package>` is a known short product name: `clew`, `compute`, `dataset`, `figrecipe`, `hub`, `live-paper`, `scholar`, `stats`, `writer` (`api_rules.KNOWN_PACKAGES`; a new product adds itself there). | W | shipped (0.5.25) |
+| API-R009 | Segments are whole words: no abbreviation (`bootstrap-cis` → `bootstrap-confidence-intervals`, `api_rules.ABBREVIATIONS`), and `<resource>` does not end in a singular or uncountable word (`status`, `analysis`, `news`). A singular resource is never needed: `me` is an id (`/hub/users/me`), and a per-project singleton is the item `<package>/projects/{project_id}` (API-R005). | W | shipped (0.5.25) |
 
 ### 1.3 Verbs, methods and status codes — `API-V`
 
@@ -57,6 +61,7 @@ answers with a problem). **State** is the state on `develop` on 2026-11-28.
 | API-V001 | CRUD verbs fix the method, the item-ness and the success status: `list` GET 200 · `get` GET 200 · `create` POST 201 + `Location` · `update` PATCH 200 · `delete` DELETE 204. | D, R | shipped (`Location` since 0.5.0) |
 | API-V002 | Every other verb is an action: POST, declared `item=True` (`…/{id}/<verb>`) or `item=False` (`…/<verb>`). The response is 200, or 202 + Job (API-J001). | D | shipped |
 | API-V003 | Action verbs come from the canonical verb catalogue (scitex-dev §1d). Anything else needs a justified entry in the package's `.scitex/dev/cli-audit-dict.yaml`. Search is `list` with `q`, never a `search` action. | C | shipped (0.5.0: `api_verbs`, `verb_exceptions:` with `# why`) |
+| API-V006 | One style for actions: an action is a single lowercase verb from the canonical catalogue (`api_verbs.CANONICAL_ACTION_VERBS`), checked by the host over every admitted operation. A package's own `verb_exceptions:` (API-V003) are reported here until the verb joins the catalogue or the action is renamed. | W | shipped (0.5.25) |
 | API-V004 | An action without side effects declares `read_only=True`. It then needs the `read` scope and no idempotency key. | D | shipped |
 | API-V005 | Status vocabulary: 400 validation · 401 no or invalid credential · 402 spend cap · 403 scope or CSRF · 404 absent or not yours · 405 method · 409 conflict or idempotency mismatch · 422 domain refusal · 429 rate · 503 dependency or unconfigured. | R | shipped except 422/429 codes |
 
@@ -69,6 +74,7 @@ answers with a problem). **State** is the state on `develop` on 2026-11-28.
 | API-F003 | Quantities carry their unit: `*_bytes`, `*_seconds`, `*_count`. Money is `{"amount_minor": int, "currency": "USD"}`. | C | **new** (dataset already uses `min_size_bytes`) |
 | API-F004 | Ids are strings in one path segment (`[A-Za-z0-9._:~-]+`). A hierarchical natural key writes `/` as `~` (dataset: `huggingface:org~name`). The path parameter is `<resource_singular>_id`. | D | names shipped; charset check **new** |
 | API-F005 | Response shapes: item `{"data": {...}}` · list `{"data": [...], "has_more": bool, "next_cursor": str\|null[, "total": int]}` · accepted `{"job": Job}`. Every resource object has `id`, and a created object also has `created_at`. | R | shipped except the `id` check |
+| API-F006 | Common fields wear one name across packages, in parameters and in declared response schemas: `id` (not `uuid`/`pk`), `created_at` (not `created`/`created_on`/`creation_time`), `updated_at` (not `modified`/`modified_at`/`last_modified`), `project` (not `project_id`/`project_slug`), `q` (not `query`/`search`), `limit` (not `page_size`/`per_page`), `cursor` (not `offset`/`page_token`); a `*_time`/`*_timestamp` point in time is `*_at` (API-F002). Table: `api_rules.FIELD_SYNONYMS`. | W | shipped (0.5.25) |
 
 ### 1.5 Errors — `API-E`
 

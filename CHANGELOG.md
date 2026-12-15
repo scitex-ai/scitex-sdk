@@ -4,6 +4,24 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.25] - 2026-12-16
+
+### Added
+
+- One URL grammar a person can read at a glance, checked for every host:
+  a package named `scitex` or `scitex-*` is refused (API-R007), and a
+  resource ending in `ss` is refused as singular (API-R003). New warning
+  rules (layer W, never refuse a mount) are reported by
+  `api_rules.grammar_warnings(ops)` for a host's CI: package is a known
+  short product name (API-R008), resource segments are whole plural words
+  (API-R009), an action is one canonical verb (API-V006), and common fields
+  wear one name (`id`, `created_at`, `updated_at`, `project`, `q`, `limit`,
+  `cursor`; API-F006).
+- The API catalogue carries a `grammar` section (URL pattern, product
+  names, CRUD verbs, actions in use, shared fields, operation id, scope and
+  MCP tool patterns), so `/docs/api/catalog.json` and documents built from
+  it state the grammar.
+
 ## [0.5.24] - 2026-12-15
 
 ### Added
