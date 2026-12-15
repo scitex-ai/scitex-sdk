@@ -8,6 +8,16 @@ content, ``_meta`` carries ``request_id`` and ``operation_id``.
 Failure (API-M003): ``isError: true`` and ``structuredContent`` is the full
 RFC 9457 problem (``type, title, status, detail, code, request_id,
 retryable, errors``), the same body REST answers with problem+json.
+
+Rate limits: the host limiter runs per call, as for REST. Its state is
+``_meta.rate_limit`` and, through ``headers``, the HTTP ``RateLimit-Policy``
+/ ``RateLimit`` headers of the answer; a refusal is an ``isError`` result
+with the ``api.rate_limited`` problem and ``_meta.retry_after`` (seconds).
+
+Idempotency: a write may carry a client key as ``_meta.idempotency_key`` or,
+for clients that cannot set ``_meta``, as the optional ``idempotency_key``
+argument (:data:`IDEMPOTENCY_ARGUMENT`). Without one a write still runs, so
+existing clients keep working; with one, a retry replays the first answer.
 """
 
 from __future__ import annotations
@@ -21,6 +31,7 @@ from typing import Any
 from ..api_exec import ApiCaller, ApiProblem, execute, params_digest, problem_from
 from ..api_ops import redact_secrets
 from ..api_tier import (
+    rate_limit_headers,
     TieredCall,
     anonymous_allowed,
     anonymous_caller,
@@ -29,6 +40,19 @@ from ..api_tier import (
 )
 from ._policy import denial
 from ._wire import McpHooks
+
+#: The optional tool argument naming a write's client idempotency key.
+IDEMPOTENCY_ARGUMENT = "idempotency_key"
+
+
+def takes_idempotency_argument(op) -> bool:
+    """Whether ``op``'s tool accepts :data:`IDEMPOTENCY_ARGUMENT`.
+
+    Writes only, and never when the operation declares a field of that name.
+    """
+    return op.access == "write" and IDEMPOTENCY_ARGUMENT not in {
+        f.name for f in op.request_fields()
+    }
 
 
 def call_hosted_tool(
@@ -41,9 +65,19 @@ def call_hosted_tool(
     native: Any = None,
     rpc_id: Any = None,
     idempotency_key: str | None = None,
+    headers: dict | None = None,
 ) -> tuple[dict, str]:
-    """``(CallToolResult, request_id)`` of one tool call for ``caller``."""
+    """``(CallToolResult, request_id)`` of one tool call for ``caller``.
+
+    ``headers``, when given, receives the HTTP headers this call adds to the
+    transport's answer (the REST rate-limit headers).
+    """
     op = spec.operation
+    arguments = dict(arguments)
+    if takes_idempotency_argument(op):
+        argument = arguments.pop(IDEMPOTENCY_ARGUMENT, None)
+        idempotency_key = idempotency_key or (str(argument) if argument else None)
+    rate: dict = {}
     request_id = uuid.uuid4().hex
     started = time.monotonic()
     replayed = False
@@ -63,10 +97,13 @@ def call_hosted_tool(
             request_id,
             idempotency_key,
             tiered,
+            rate,
         )
     except Exception as exc:  # noqa: BLE001 - the one problem boundary
         problem = problem_from(exc)
         status, body = problem.status, problem.body(request_id)
+        if problem.code == "api.rate_limited":
+            rate["headers"] = dict(problem.headers)
     if body is None:  # 204: nothing to say beyond success
         body = {"data": None}
     meta = {
@@ -77,6 +114,13 @@ def call_hosted_tool(
     }
     if replayed:
         meta["idempotent_replayed"] = True
+    if rate.get("state") is not None and hasattr(rate["state"], "as_meta"):
+        meta["rate_limit"] = rate["state"].as_meta()
+    retry_after = rate.get("headers", {}).get("Retry-After")
+    if retry_after and str(retry_after).isdigit():
+        meta["retry_after"] = int(retry_after)
+    if headers is not None:
+        headers.update(rate.get("headers", {}))
     text = json.dumps(body, default=str)
     if hooks.meter is not None:
         egress = len(text.encode())
@@ -106,7 +150,7 @@ def call_hosted_tool(
 
 
 def _run(
-    spec, tier, args, caller, hooks, native, request_id, idempotency_key, tiered
+    spec, tier, args, caller, hooks, native, request_id, idempotency_key, tiered, rate
 ):
     """``(status, body, replayed)``; raises for a refusal before execution."""
     op = spec.operation
@@ -117,7 +161,8 @@ def _run(
         # A project token's calls default to its own project.
         args["project"] = caller.project
     if hooks.rate_limiter is not None:
-        hooks.rate_limiter.check(caller, op, native)
+        rate["state"] = hooks.rate_limiter.check(caller, op, native)
+        rate["headers"] = rate_limit_headers(rate["state"])
     item_id = args.pop(op.id_param, None) if op.id_param else None
     store = hooks.idempotency_store if op.access == "write" else None
     idem = digest = None
@@ -163,4 +208,4 @@ def _run(
     return result.status, result.body, False
 
 
-__all__ = ["call_hosted_tool"]
+__all__ = ["IDEMPOTENCY_ARGUMENT", "call_hosted_tool", "takes_idempotency_argument"]

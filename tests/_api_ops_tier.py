@@ -69,6 +69,7 @@ def create_note(call):
 
 TOKENS = {
     "member-key": ("*",),
+    "member-key-2": ("*",),
     "paid-key": ("*",),
 }
 METERED = []

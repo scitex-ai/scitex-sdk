@@ -321,6 +321,84 @@ def problem_from(exc: BaseException) -> ApiProblem:
 ProjectResolver = Callable[[ApiCaller, str, bool], Any]
 
 
+def refuse_scope(op: ApiOperation, caller: ApiCaller) -> None:
+    """Raise 403 ``api.insufficient_scope`` unless ``caller`` may call ``op``.
+
+    A transport runs this before it asks for anything the call must carry
+    (an ``Idempotency-Key``, a body): a key without the scope is told so.
+    """
+    if not op.public and not scope_granted(op.scope, caller.scopes):
+        raise ApiProblem(
+            403,
+            "api.insufficient_scope",
+            f"this operation needs the scope {op.scope}",
+            extra={"required_scope": op.scope},
+        )
+
+
+def _project_identifier_forms() -> tuple[str, ...]:
+    """The identifier forms the host's project provider accepts, if it says.
+
+    Optional host hook: a provider may define ``identifier_forms`` (a sequence
+    of short human-readable forms, e.g. ``"uid (prj_...)"``). It only words
+    the unknown-project problem; it authorizes nothing.
+    """
+    try:
+        from scitex_sdk.ui.project_scope import host_project_provider
+
+        forms = getattr(host_project_provider(), "identifier_forms", None)
+    except Exception:  # noqa: BLE001 - wording only; never fail the answer
+        return ()
+    if isinstance(forms, str) or not forms:
+        return ()
+    return tuple(str(form) for form in forms)
+
+
+def unknown_project(value: Any, parameter: str = "project") -> ApiProblem:
+    """API-E004 for a project reference: absent and not-yours are one answer.
+
+    A specific code (``api.unknown_project``) and a detail naming the
+    parameter, so a caller can tell a wrong project reference from a missing
+    item; nothing in it says whether the project exists.
+    """
+    forms = _project_identifier_forms()
+    detail = f"{parameter} {value!r} names no project you can access"
+    extra: dict[str, Any] = {"parameter": parameter}
+    if forms:
+        detail += "; pass one of: " + ", ".join(forms)
+        extra["accepted_forms"] = list(forms)
+    return ApiProblem(404, "api.unknown_project", detail, extra=extra)
+
+
+def _resolved_project(
+    resolve: ProjectResolver, caller: ApiCaller, project_id: Any, write: bool
+):
+    """The host's authorized project for ``project_id``, or a problem.
+
+    A project token is held to its own project AFTER the host has resolved
+    the reference, so any identifier the host accepts for that project
+    (an alias, an immutable uid) passes, and no other project does.
+    """
+    from scitex_sdk.host import AccessError, ProjectNotFound
+
+    restricted = bool(caller.project) and caller.project != project_id
+    refused = ApiProblem(
+        403, "api.forbidden", "this token is restricted to another project"
+    )
+    try:
+        project = resolve(caller, project_id, write)
+    except AccessError as exc:
+        if restricted and getattr(exc, "status", None) == 404:
+            # Anything but the token's own project is the same refusal.
+            raise refused from None
+        if isinstance(exc, ProjectNotFound):
+            raise unknown_project(project_id) from None
+        raise
+    if restricted and getattr(project, "id", None) != caller.project:
+        raise refused
+    return project
+
+
 def execute(
     op: ApiOperation,
     caller: ApiCaller,
@@ -342,13 +420,7 @@ def execute(
     """
     request_id = request_id or uuid.uuid4().hex
     try:
-        if not op.public and not scope_granted(op.scope, caller.scopes):
-            raise ApiProblem(
-                403,
-                "api.insufficient_scope",
-                f"this operation needs the scope {op.scope}",
-                extra={"required_scope": op.scope},
-            )
+        refuse_scope(op, caller)
         params = validate_params(op, raw_params)
         call = ApiCall(
             operation=op,
@@ -361,15 +433,13 @@ def execute(
         )
         if op.project_scoped:
             project_id = params.pop("project")
-            if caller.project and caller.project != project_id:
-                raise ApiProblem(
-                    403, "api.forbidden", "this token is restricted to another project"
-                )
             if resolve_project is None:
                 raise ApiProblem(
                     503, "api.unavailable", "project access is unavailable"
                 )
-            call.project = resolve_project(caller, project_id, op.access == "write")
+            call.project = _resolved_project(
+                resolve_project, caller, project_id, op.access == "write"
+            )
         if op.paginated:
             limit = params.pop("limit", op.default_limit)
             if not 1 <= limit <= op.max_limit:
@@ -442,5 +512,7 @@ __all__ = [
     "execute",
     "params_digest",
     "problem_from",
+    "refuse_scope",
+    "unknown_project",
     "validate_params",
 ]

@@ -17,8 +17,11 @@ these; the leaf owns none:
 
 ``SCITEX_API_TRUSTED_DISTRIBUTIONS``
     fnmatch patterns of distributions whose plugins are admitted (default
-    none — nothing is mounted until the host says so). Admission uses
-    :func:`.api_mount.admit` with every declared route enabled.
+    none — nothing is mounted until the host says so).
+``SCITEX_API_ENABLED_OPERATIONS``
+    the operation ids / fnmatch patterns of those plugins the host serves;
+    DEFAULT DENY, ``"*"`` for all (see :mod:`.api_enable`). Admission uses
+    :func:`.api_mount.admit` with exactly the enabled routes.
 ``SCITEX_API_CALLER`` (required)
     ``caller(request) -> ApiCaller | None``: authenticate the request (token,
     OAuth bearer or session) and state its scopes. ``None`` -> 401. A host
@@ -44,14 +47,21 @@ from __future__ import annotations
 
 import fnmatch
 import json
-import threading
 import time
 import uuid
-from collections import OrderedDict
 
 import scitex_logging as slogging
 
-from .api_exec import ApiCaller, ApiProblem, ApiResult, execute, params_digest
+from ._api_idempotency import CacheIdempotencyStore, InMemoryIdempotencyStore
+from .api_enable import NOT_ENABLED, enabled_operation_patterns, restrict
+from .api_exec import (
+    ApiCaller,
+    ApiProblem,
+    ApiResult,
+    execute,
+    params_digest,
+    refuse_scope,
+)
 from .api_ops import API_PREFIX, operation_of, redact_secrets
 from .api_plugin import ApiPluginContractError
 from .api_tier import (
@@ -61,6 +71,7 @@ from .api_tier import (
     decide,
     key_hint,
     key_link,
+    rate_limit_headers,
     run_tiered,
 )
 
@@ -70,54 +81,6 @@ _LOG = slogging.getLogger(__name__)
 
 #: Plugins discovered but not mounted, with the reason (for host diagnostics).
 REFUSED: dict = {}
-
-
-class InMemoryIdempotencyStore:
-    """A bounded single-process idempotency store (tests, local hosts)."""
-
-    def __init__(self, capacity: int = 10_000):
-        self._data: OrderedDict = OrderedDict()
-        self._lock = threading.Lock()
-        self._capacity = capacity
-
-    def get(self, key):
-        with self._lock:
-            return self._data.get(key)
-
-    def put(self, key, digest, status, body):
-        with self._lock:
-            self._data[key] = (digest, status, body)
-            while len(self._data) > self._capacity:
-                self._data.popitem(last=False)
-
-
-class CacheIdempotencyStore:
-    """Idempotency keys in the host's Django cache (shared across workers).
-
-    Keys live ``timeout`` seconds (default 24 h, the replay window clients
-    are promised). A host whose cache is per-process should use a shared
-    backend (Redis) for this to hold across workers.
-    """
-
-    def __init__(self, timeout: int = 24 * 3600, alias: str = "default"):
-        self.timeout = timeout
-        self.alias = alias
-
-    def _key(self, key) -> str:
-        import hashlib
-
-        return "scitex-api-idem:" + hashlib.sha256(repr(key).encode()).hexdigest()
-
-    def get(self, key):
-        from django.core.cache import caches
-
-        value = caches[self.alias].get(self._key(key))
-        return tuple(value) if value is not None else None
-
-    def put(self, key, digest, status, body):
-        from django.core.cache import caches
-
-        caches[self.alias].set(self._key(key), (digest, status, body), self.timeout)
 
 
 def _hook(name: str, *, required: bool = False):
@@ -213,6 +176,7 @@ def operation_view(plugin, route):
         started = time.monotonic()
         caller: ApiCaller | None = None
         tiered: TieredCall | None = None
+        rate_headers: dict = {}
         try:
             if request.method != op.method:
                 raise ApiProblem(
@@ -247,7 +211,10 @@ def operation_view(plugin, route):
                 raise ApiProblem(403, "api.csrf_failed", "CSRF verification failed")
             limiter = _hook("SCITEX_API_RATE_LIMITER")
             if limiter is not None:
-                limiter.check(caller, op, request)
+                rate_headers = rate_limit_headers(limiter.check(caller, op, request))
+            # Who may call comes before what the call must carry: a key that
+            # lacks the scope learns that, not that a header is missing.
+            refuse_scope(op, caller)
             request_bytes = _body_size(request)
             raw = _raw_params(request)
             idem_key = None
@@ -308,6 +275,11 @@ def operation_view(plugin, route):
             response = _response(result)
         except ApiProblem as problem:
             response = _problem(problem, request_id)
+        # Every answer after the limiter says where the caller stands, so an
+        # agent paces itself instead of meeting the 429 (whose own headers win).
+        for name, value in rate_headers.items():
+            if not response.has_header(name):
+                response[name] = value
         response["X-Request-Id"] = request_id
         # API-Q002: every response names the class the host assigned.
         response[PRIORITY_HEADER] = (
@@ -370,9 +342,11 @@ def _django_route(path: str) -> str:
 def admitted_plugins(refs=None) -> list:
     """``(ref, plugin)`` for every plugin the host admits.
 
-    ``refs`` given: the HOST chose them, and that list is its admission.
+    ``refs`` given: the HOST chose them, and that list is its admission
+    (every declared operation is served).
     ``refs`` omitted: every discovered plugin whose distribution matches
-    ``SCITEX_API_TRUSTED_DISTRIBUTIONS``.
+    ``SCITEX_API_TRUSTED_DISTRIBUTIONS``, restricted to the operations
+    ``SCITEX_API_ENABLED_OPERATIONS`` opts in; one with none is left out.
     """
     from django.conf import settings
 
@@ -380,6 +354,7 @@ def admitted_plugins(refs=None) -> list:
     from .api_plugin import discover_api_plugins
 
     patterns = tuple(getattr(settings, "SCITEX_API_TRUSTED_DISTRIBUTIONS", ()) or ())
+    enabled = enabled_operation_patterns()
     out = []
     explicit = refs is not None
     for ref in refs if explicit else discover_api_plugins():
@@ -405,6 +380,10 @@ def admitted_plugins(refs=None) -> list:
             _LOG.error("scitex.apis %s not mounted: %s", ref.name, exc)
             REFUSED[ref.name] = str(exc)
             continue
+        if not explicit:
+            plugin = restrict(ref.name, plugin, enabled)
+            if plugin is None:
+                continue
         admission = admit(
             ref,
             review_ref=(
@@ -487,6 +466,7 @@ def api_not_found_pattern():
 
 
 __all__ = [
+    "NOT_ENABLED",
     "PROBLEM_JSON",
     "REFUSED",
     "CacheIdempotencyStore",

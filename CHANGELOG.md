@@ -4,6 +4,61 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.24] - 2026-12-15
+
+### Added
+
+- v1 API rate limits are visible before a 429: every response after the
+  limiter (successes and problems) carries the IETF draft headers
+  `RateLimit-Policy` (every window of the caller's class, e.g.
+  `"per_minute";q=120;w=60, "per_day";q=10000;w=86400`) and `RateLimit`
+  (the tightest window, e.g. `"per_minute";r=118;t=30`).
+  `TierRateLimiter.check` returns a `RateLimitState`; a host limiter that
+  returns nothing keeps working. Limits stay per key for keyed callers and
+  per client IP (IPv6 /64, through `SCITEX_API_CLIENT_IP`) for anonymous ones.
+- `SCITEX_API_RATE_BUCKETS` accepts a `per_hour` window (3600 s) besides
+  `per_minute` and `per_day`, with the same headers and 429.
+- Hosted MCP answers the same rate-limit headers on `tools/call`, names the
+  state in `_meta.rate_limit`, and a refused call is an `isError` result with
+  the `api.rate_limited` problem, `_meta.retry_after` and `Retry-After`.
+- Hosted MCP write tools accept an optional `idempotency_key` argument (for
+  clients that cannot set `_meta.idempotency_key`); a retry with the same key
+  replays the first answer. Writes without one still run.
+- `ApiClient.call` and `scitex-sdk api call` resolve an operation id off the
+  CRUD verbs through the host catalogue (`/docs/api/catalog.json`): declared
+  actions take their method and path from it, and an item id in place of the
+  verb reads that item, so `hub.users.me` is `GET /api/v1/hub/users/me`.
+
+### Changed
+
+- A host now opts in each leaf API operation it serves: `SCITEX_API_ENABLED_OPERATIONS` lists
+  operation ids or fnmatch patterns (`scholar.papers.list`, `stats.*`). **Default deny**: a
+  plugin from a trusted distribution exposes nothing until its operations are listed, so a leaf
+  declaring a new operation no longer widens a host's API by itself. `admitted_plugins()` returns
+  each plugin restricted to its enabled operations, so REST, hosted MCP (`tools/list`,
+  `tools/call`), the catalogue and OpenAPI all agree; an operation left out answers 404 like an
+  undeclared route. Plugins a host admits by explicit ref (its own dock) are not filtered.
+  Upgrading hosts: set `SCITEX_API_ENABLED_OPERATIONS = ("*",)` to keep the previous behaviour.
+  `api_serve.NOT_ENABLED` names, per plugin, the declared operations that are not enabled.
+
+### Fixed
+
+- A key without the operation's scope is refused with 403
+  `api.insufficient_scope` before any request requirement, so a read-only key
+  posting a write no longer sees 400 `api.idempotency_key_required` first.
+- A project-scoped API operation (REST and hosted MCP) that names a project the
+  caller cannot reach now answers 404 `api.unknown_project` (RFC 9457) with
+  `parameter: "project"` and a detail naming the value, instead of the generic
+  `api.not_found` "not found". A host provider may list the identifier forms
+  it accepts (`identifier_forms`); they appear in the detail and as
+  `accepted_forms`. Absent and not-yours remain the same answer.
+  `scitex_sdk.host.ProjectNotFound` is what `project_access` raises for it, and
+  `scitex_sdk.app.api_exec.unknown_project` builds the same problem for a
+  host's own project lookups.
+- A project token is held to its own project after the host resolves the
+  reference, so any identifier the host accepts for that project (an alias or
+  an immutable uid) passes; every other project is still a 403.
+
 ## [0.5.22] - 2026-12-14
 
 ### Fixed
