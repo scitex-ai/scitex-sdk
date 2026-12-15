@@ -4,6 +4,19 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `ApiClient.call()` and `scitex-sdk api call` no longer guess a method
+  when the host's operation catalogue cannot be read (a 5xx, or an edge
+  login page in place of JSON). An operation off the CRUD verbs, such as
+  `hub.users.me`, used to be sent as `POST` and answered 405; it now raises
+  `ApiCallError` (`api.catalog_unreadable`) without sending a request, and
+  the next call reads the catalogue again. A host that serves no catalogue
+  (404) still falls back to the grammar.
+- Only writes (`POST`, `PUT`, `PATCH`, `DELETE`) carry a JSON body and an
+  `Idempotency-Key`; every other declared method sends its inputs as query
+  parameters.
+
 ## [0.5.25] - 2026-12-16
 
 ### Added
