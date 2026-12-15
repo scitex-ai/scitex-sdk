@@ -4,7 +4,7 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
-## [0.5.24] - 2026-12-15
+## [0.5.25] - 2026-12-16
 
 ### Added
 
@@ -21,6 +21,10 @@ All notable changes to `scitex-sdk`.
   names, CRUD verbs, actions in use, shared fields, operation id, scope and
   MCP tool patterns), so `/docs/api/catalog.json` and documents built from
   it state the grammar.
+
+## [0.5.24] - 2026-12-15
+
+### Added
 
 - v1 API rate limits are visible before a 429: every response after the
   limiter (successes and problems) carries the IETF draft headers
