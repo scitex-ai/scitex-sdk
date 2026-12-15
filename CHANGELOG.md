@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.24] - 2026-12-15
+
 ### Changed
 
 - A host now opts in each leaf API operation it serves: `SCITEX_API_ENABLED_OPERATIONS` lists
@@ -30,6 +32,11 @@ All notable changes to `scitex-sdk`.
 - A project token is held to its own project after the host resolves the
   reference, so any identifier the host accepts for that project (an alias or
   an immutable uid) passes; every other project is still a 403.
+
+## [0.5.22] - 2026-12-14
+
+### Fixed
+
 - The element inspector threw `Cannot read properties of undefined (reading 'toLowerCase')` on a keydown event without a `key` (password-manager autofill, synthetic events), so pages showed "Something on this page failed to load" on every load. Such an event is now ignored.
 
 ## [0.5.21] - 2026-12-13
