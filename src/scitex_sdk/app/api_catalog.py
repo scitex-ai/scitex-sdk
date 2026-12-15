@@ -279,7 +279,54 @@ def build_catalog(sources: Iterable, *, base_url: str = DEFAULT_BASE_URL) -> dic
         "key_env": KEY_ENV,
         "interfaces": list(INTERFACES),
         "example_languages": dict(EXAMPLE_LANGUAGES),
+        "grammar": grammar_section(packages),
         "packages": packages,
+    }
+
+
+def grammar_section(packages: Sequence = ()) -> dict:
+    """How every URL of the catalogue is built, so one can be read at a glance.
+
+    ``packages`` are catalogue package rows; the actions in use are read from
+    them. The rules behind each line are in ``api_rules`` (API-R/V/F ids).
+    """
+    from .api_ops import CRUD_VERBS
+    from .api_rules import KNOWN_PACKAGES, SHARED_FIELDS, URL_GRAMMAR
+
+    def _crud(verb):
+        method, item, _access = CRUD_VERBS[verb]
+        return f"{method} /<resource>" + ("/{<resource>_id}" if item else "")
+
+    actions = sorted(
+        {
+            entry["verb"]
+            for row in packages
+            for entry in row.get("operations", ())
+            if entry["verb"] not in CRUD_VERBS
+        }
+    )
+    return {
+        "url": URL_GRAMMAR,
+        "package": (
+            "the short product name, never prefixed scitex "
+            "(live-paper, not scitex-live-paper)"
+        ),
+        "packages": sorted(KNOWN_PACKAGES),
+        "resource": (
+            "a plural noun in lowercase kebab-case, whole words "
+            "(projects, credit-entries)"
+        ),
+        "verbs": {verb: _crud(verb) for verb in CRUD_VERBS},
+        "action": (
+            "POST /<resource>[/{<resource>_id}]/<action>: one lowercase verb, "
+            "only where no CRUD verb fits (validate, export, cancel)"
+        ),
+        "actions_in_use": actions,
+        "fields": dict(SHARED_FIELDS),
+        "case": "path segments kebab-case; JSON fields and parameters snake_case",
+        "operation_id": "<package>.<resource>.<verb>",
+        "scope": "<package>:<resource>:<read|write>",
+        "mcp_tool": "<package>_<resource>_<verb> (- becomes _)",
     }
 
 
@@ -399,6 +446,7 @@ __all__ = [
     "entries_by_id",
     "example_value",
     "examples",
+    "grammar_section",
     "normalize_actions",
     "operation_entry",
     "page_operations",
