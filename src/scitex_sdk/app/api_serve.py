@@ -17,8 +17,11 @@ these; the leaf owns none:
 
 ``SCITEX_API_TRUSTED_DISTRIBUTIONS``
     fnmatch patterns of distributions whose plugins are admitted (default
-    none — nothing is mounted until the host says so). Admission uses
-    :func:`.api_mount.admit` with every declared route enabled.
+    none — nothing is mounted until the host says so).
+``SCITEX_API_ENABLED_OPERATIONS``
+    the operation ids / fnmatch patterns of those plugins the host serves;
+    DEFAULT DENY, ``"*"`` for all (see :mod:`.api_enable`). Admission uses
+    :func:`.api_mount.admit` with exactly the enabled routes.
 ``SCITEX_API_CALLER`` (required)
     ``caller(request) -> ApiCaller | None``: authenticate the request (token,
     OAuth bearer or session) and state its scopes. ``None`` -> 401. A host
@@ -50,6 +53,7 @@ import uuid
 import scitex_logging as slogging
 
 from ._api_idempotency import CacheIdempotencyStore, InMemoryIdempotencyStore
+from .api_enable import NOT_ENABLED, enabled_operation_patterns, restrict
 from .api_exec import (
     ApiCaller,
     ApiProblem,
@@ -338,9 +342,11 @@ def _django_route(path: str) -> str:
 def admitted_plugins(refs=None) -> list:
     """``(ref, plugin)`` for every plugin the host admits.
 
-    ``refs`` given: the HOST chose them, and that list is its admission.
+    ``refs`` given: the HOST chose them, and that list is its admission
+    (every declared operation is served).
     ``refs`` omitted: every discovered plugin whose distribution matches
-    ``SCITEX_API_TRUSTED_DISTRIBUTIONS``.
+    ``SCITEX_API_TRUSTED_DISTRIBUTIONS``, restricted to the operations
+    ``SCITEX_API_ENABLED_OPERATIONS`` opts in; one with none is left out.
     """
     from django.conf import settings
 
@@ -348,6 +354,7 @@ def admitted_plugins(refs=None) -> list:
     from .api_plugin import discover_api_plugins
 
     patterns = tuple(getattr(settings, "SCITEX_API_TRUSTED_DISTRIBUTIONS", ()) or ())
+    enabled = enabled_operation_patterns()
     out = []
     explicit = refs is not None
     for ref in refs if explicit else discover_api_plugins():
@@ -373,6 +380,10 @@ def admitted_plugins(refs=None) -> list:
             _LOG.error("scitex.apis %s not mounted: %s", ref.name, exc)
             REFUSED[ref.name] = str(exc)
             continue
+        if not explicit:
+            plugin = restrict(ref.name, plugin, enabled)
+            if plugin is None:
+                continue
         admission = admit(
             ref,
             review_ref=(
@@ -455,6 +466,7 @@ def api_not_found_pattern():
 
 
 __all__ = [
+    "NOT_ENABLED",
     "PROBLEM_JSON",
     "REFUSED",
     "CacheIdempotencyStore",
