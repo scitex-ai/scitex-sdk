@@ -12,11 +12,13 @@ from scitex_sdk.app import chat
 @pytest.fixture
 def inference_server():
     requests = []
+    user_agents = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append((self.path, body["model"], self.headers.get("Authorization")))
+            user_agents.append(self.headers.get("User-Agent"))
             if self.path.startswith("/redirect/"):
                 self.send_response(307)
                 self.send_header("Location", "/unapproved")
@@ -31,7 +33,7 @@ def inference_server():
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}", requests
+            yield f"http://127.0.0.1:{server.server_port}", requests, user_agents
         finally:
             server.shutdown()
             thread.join()
@@ -41,7 +43,7 @@ def test_configured_chat_uses_disclosed_model_without_inheriting_keys(
     inference_server, monkeypatch
 ):
     # Arrange
-    base, requests = inference_server
+    base, requests, _ = inference_server
     destination = chat.ChatDestination("TSUBAME", "qwen-test", f"{base}/v1")
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated-test-key")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "unrelated-test-key")
@@ -54,13 +56,25 @@ def test_configured_chat_uses_disclosed_model_without_inheriting_keys(
 
 def test_assistant_does_not_follow_redirects(inference_server, monkeypatch):
     # Arrange
-    base, requests = inference_server
+    base, requests, _ = inference_server
     destination = chat.ChatDestination("TSUBAME", "qwen-test", f"{base}/redirect")
     monkeypatch.delenv("SCITEX_APP_LLM_API_KEY", raising=False)
     # Act
     list(chat.stream_chat("test", destination=destination))
     # Assert
     assert requests == [("/redirect/chat/completions", "qwen-test", None)]
+
+
+def test_configured_chat_sends_sdk_user_agent(inference_server, monkeypatch):
+    # Arrange: Cloudflare-fronted providers (Groq, error 1010) refuse
+    # urllib's default "Python-urllib/x.y" User-Agent.
+    base, _, user_agents = inference_server
+    destination = chat.ChatDestination("Groq", "qwen-test", f"{base}/v1")
+    monkeypatch.delenv("SCITEX_APP_LLM_API_KEY", raising=False)
+    # Act
+    list(chat.stream_chat("test", destination=destination))
+    # Assert
+    assert user_agents == ["scitex-sdk-assistant"]
 
 
 @pytest.fixture
