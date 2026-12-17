@@ -2,6 +2,7 @@
 """scitex_sdk.app.i18n: settings, catalog placement, compile, untranslated report, extraction."""
 
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,8 @@ from django.utils.translation import get_language, override
 
 from scitex_sdk.app.i18n import (
     LOCALE_MIDDLEWARE,
+    SUPPORTED_LANGUAGES,
+    _host_language,
     app_locale_dir,
     check_app_locales,
     compile_catalogs,
@@ -125,6 +128,75 @@ def test_localized_view_uses_configured_cookie_name(language_client):
         response = language_client.get("/template/?lang=ja")
     # Assert
     assert response.cookies["host_language"].value == "ja"
+
+
+def test_localized_view_follows_the_host_language_without_a_cookie(language_client):
+    # Arrange: the hub activated its deployment default for this request
+    with override("ja"):
+        # Act
+        response = language_client.get("/localized/")
+    # Assert
+    assert response.content == b"ja"
+
+
+def test_localized_view_normalises_a_regional_host_language(language_client):
+    # Arrange
+    with override("ja-jp"):
+        # Act
+        response = language_client.get("/localized/")
+    # Assert
+    assert response.headers["Content-Language"] == "ja"
+
+
+def test_localized_view_saved_language_wins_over_the_host_language(language_client):
+    # Arrange
+    language_client.cookies["demo_language"] = "en"
+    with override("ja"):
+        # Act
+        response = language_client.get("/localized/")
+    # Assert
+    assert response.content == b"en"
+
+
+def test_localized_view_query_wins_over_saved_and_host_language(language_client):
+    # Arrange
+    language_client.cookies["demo_language"] = "ja"
+    with override("ja"):
+        # Act
+        response = language_client.get("/localized/?lang=en")
+    # Assert
+    assert response.content == b"en"
+
+
+def test_localized_view_unsupported_host_language_falls_back_to_default(
+    language_client,
+):
+    # Arrange
+    with override("de"):
+        # Act
+        response = language_client.get("/localized/")
+    # Assert
+    assert response.content == b"en"
+
+
+def test_host_language_reads_the_request_language_code():
+    # Arrange
+    request = type("Request", (), {"LANGUAGE_CODE": "ja-JP"})()
+    # Act
+    with override("en"):
+        language = _host_language(request, dict(SUPPORTED_LANGUAGES))
+    # Assert
+    assert language == "ja"
+
+
+def test_host_language_is_none_without_django(monkeypatch):
+    # Arrange: importing django.utils.translation fails
+    monkeypatch.setitem(sys.modules, "django.utils.translation", None)
+    request = object()
+    # Act
+    language = _host_language(request, dict(SUPPORTED_LANGUAGES))
+    # Assert
+    assert language is None
 
 JAPANESE_PO = """msgid ""
 msgstr ""

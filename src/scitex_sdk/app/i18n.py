@@ -68,13 +68,37 @@ def i18n_settings() -> dict:
     }
 
 
+def _host_language(request, supported) -> str | None:
+    """The supported language the host already activated for ``request``, if any.
+
+    The hub applies its deployment default through Django's translation
+    activation, so a mounted app follows it when no choice was made. Any
+    failure (Django absent or unconfigured) means there is no host language.
+    """
+    candidates = [getattr(request, "LANGUAGE_CODE", None)]
+    try:
+        from django.utils.translation import get_language
+
+        candidates.append(get_language())
+    except Exception:
+        pass
+    for code in candidates:
+        if not isinstance(code, str):
+            continue
+        base = code.replace("_", "-").split("-", 1)[0].lower()
+        if base in supported:
+            return base
+    return None
+
+
 def localized(*, cookie_name: str | None = None, default_language: str = "en"):
     """Opt a Django view into an explicit, remembered display language.
 
-    A supported ``?lang=`` selection wins over the saved cookie and app
-    default. Set ``cookie_name`` to retain a leaf's existing preference or
-    keep multiple apps independent on one host. Otherwise the view shares
-    Django's configured language cookie.
+    A supported ``?lang=`` selection wins over the saved cookie, which wins
+    over the language the host activated for the request (e.g. the hub's
+    deployment default), and finally the app default. Set ``cookie_name`` to
+    retain a leaf's existing preference or keep multiple apps independent on
+    one host. Otherwise the view shares Django's configured language cookie.
     """
     from django.conf import settings
     from django.template.response import SimpleTemplateResponse
@@ -93,7 +117,7 @@ def localized(*, cookie_name: str | None = None, default_language: str = "en"):
             saved = request.COOKIES.get(name)
             language = selected if selected in supported else saved
             if language not in supported:
-                language = default_language
+                language = _host_language(request, supported) or default_language
 
             with override(language):
                 response = view(request, *args, **kwargs)
