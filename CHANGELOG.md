@@ -4,6 +4,11 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- `localized()` now follows the language the host activated for the request
+  (for example the hub's deployment default) when there is no `?lang=` choice
+  or saved cookie, before falling back to the app default. Regional codes such
+  as `ja-jp` resolve to `ja`; unsupported host languages are ignored.
+
 ## [0.5.26] - 2026-12-16
 
 ### Fixed
