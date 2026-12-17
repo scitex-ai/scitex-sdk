@@ -4,6 +4,21 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.27] - 2026-12-17
+
+### Changed
+
+- **Behaviour change:** `localized()` now follows the language the host
+  activated for the request (for example the hub's deployment default) when
+  there is no `?lang=` choice or saved cookie, before falling back to the app
+  default. Regional codes such as `ja-jp` resolve to `ja`; unsupported host
+  languages are ignored. A standalone app that installs Django's
+  `LocaleMiddleware` now honours the browser's `Accept-Language` header when
+  no `?lang=` or cookie is set, where it used to show the app default.
+  Without that middleware the project's `LANGUAGE_CODE` setting is used if it
+  is a supported language. To keep a fixed default, leave `LocaleMiddleware`
+  out and set `LANGUAGE_CODE` to the app default.
+
 ## [0.5.26] - 2026-12-16
 
 ### Fixed
