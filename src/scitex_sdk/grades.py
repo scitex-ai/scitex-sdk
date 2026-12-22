@@ -51,6 +51,8 @@ from __future__ import annotations
 import fnmatch
 import json
 import logging
+import os
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
@@ -95,7 +97,7 @@ GRADES_FILE = ".scitex/grades.yaml"
 #: The record an app keeps beside a material, and its field for the grade.
 SOURCE_RECORD = "source.json"
 RECORD_FIELD = "confidentiality"
-#: Most entries looked at inside a folder (more: closed).
+#: Most entries looked at for one answer, over all folders it reaches (more: closed).
 MAX_RECORD_ENTRIES = 20_000
 
 
@@ -121,15 +123,31 @@ class Rule:
     path: str
     grade: str
 
+    @property
+    def pattern(self) -> str:
+        return _key(self.path)
+
     def matches(self, relative: str) -> bool:
-        pattern = self.path.strip("/")
-        if fnmatch.fnmatchcase(relative, pattern):
-            return True
-        return relative.startswith(pattern + "/")
+        relative, pattern = _key(relative), self.pattern
+        # The name itself first: "report[1].pdf" is a file, not a character class.
+        return (
+            relative == pattern
+            or relative.startswith(pattern + "/")
+            or fnmatch.fnmatchcase(relative, pattern)
+        )
 
     def lies_inside(self, folder: str) -> bool:
         """True when the rule names something inside *folder*."""
-        return folder == "" or self.path.strip("/").startswith(folder + "/")
+        folder = _key(folder)
+        return folder == "" or self.pattern.startswith(folder + "/")
+
+    def may_reach_into(self, folder: str) -> bool:
+        """True when a wildcard rule could match something named under *folder*."""
+        pattern, inside = self.pattern, _key(folder) + "/"
+        fixed = pattern[: min((pattern.index(c) for c in "*?[" if c in pattern), default=0)]
+        if not fixed:  # "*.csv" matches a file by its real name as well; "*/x/*.csv" may not
+            return any(c in pattern for c in "*?[") and "/" in pattern
+        return fixed.startswith(inside) or inside.startswith(fixed)
 
 
 @dataclass(frozen=True)
@@ -147,15 +165,16 @@ class Place:
 
     @property
     def folder(self) -> str:
-        return _normal(self.path)
+        return _key(self.path)
 
     def holds(self, relative: str) -> bool:
         """True for the place itself and everything inside it."""
+        relative = _key(relative)
         return relative == self.folder or relative.startswith(self.folder + "/")
 
     def named_by(self, rule: Rule) -> bool:
         """True when *rule* names the place or something inside it."""
-        return self.holds(_normal(rule.path))
+        return self.holds(rule.path)
 
 
 def parse(text: str) -> tuple[Rule, ...]:
@@ -187,26 +206,15 @@ def parse(text: str) -> tuple[Rule, ...]:
     return tuple(rules)
 
 
-#: Most files looked at for :func:`all_public`; a larger project counts as not.
-MAX_PUBLIC_FILES = 5_000
+def all_public(root: Path | None, *, places=()) -> bool:
+    """Whether every file of the project at *root* may go to anybody.
 
-
-def all_public(root: Path | None) -> bool:
-    """Whether every file of the project at *root* is graded ``public``."""
-    rules = rules_of(root) if root is not None else None
-    if not rules:
+    By its rules, *places*, records and links, as :func:`check` decides; ``.git``
+    is left out. A project without rules is ``internal``, so not public.
+    """
+    if root is None or not rules_of(root):
         return False
-    seen = 0
-    for path in Path(root).rglob("*"):
-        relative = path.relative_to(root)
-        if ".git" in relative.parts or not path.is_file():
-            continue
-        seen += 1
-        if seen > MAX_PUBLIC_FILES:
-            return False
-        if grade_under(rules, relative.as_posix()) != "public":
-            return False
-    return True
+    return _reachable_grade(root, "", tuple(places), whole_project=True) == GRADES[0]
 
 
 def rules_of(root: Path) -> tuple[Rule, ...] | None:
@@ -243,6 +251,11 @@ def _normal(relative: str) -> str:
     return "" if text == "." else text
 
 
+def _key(relative: str) -> str:
+    """A path as it is compared: one spelling for names composed or decomposed (macOS)."""
+    return unicodedata.normalize("NFC", _normal(relative))
+
+
 def grade_of(root: Path, relative: str, *, folder: bool = False, places=()) -> str:
     """The grade of one project-relative path (a folder: its highest inside)."""
     return grade_under(rules_of(root), relative, folder=folder, places=places)
@@ -255,7 +268,7 @@ def grade_under(rules, relative: str, *, folder: bool = False, places=()) -> str
     """
     if rules is None:
         return FAIL_CLOSED_GRADE
-    relative = _normal(relative)
+    relative = _key(relative)
     decided = None
     for rule in rules:
         if relative and rule.matches(relative):
@@ -338,12 +351,21 @@ def recorded_grade(root: Path, relative: str) -> str | None:
     target = Path(root) / relative
     if not target.is_dir():
         return recorded_above(root, str(PurePosixPath(relative).parent))
-    found = [recorded_above(root, relative)]
-    for number, path in enumerate(target.rglob("*")):
-        if number >= MAX_RECORD_ENTRIES:
-            return FAIL_CLOSED_GRADE
-        if path.name == SOURCE_RECORD:
-            found.append(grade_in_record(path))
+    found, looked = [recorded_above(root, relative)], 0
+
+    def unreadable(error: OSError):
+        raise error
+
+    try:
+        for folder, folders, files in os.walk(target, onerror=unreadable):
+            looked += len(folders) + len(files)
+            if looked > MAX_RECORD_ENTRIES:
+                return FAIL_CLOSED_GRADE
+            if SOURCE_RECORD in files:
+                found.append(grade_in_record(Path(folder) / SOURCE_RECORD))
+    except OSError as exc:
+        logger.warning("folder under %s unreadable, failing closed: %s", target, exc)
+        return FAIL_CLOSED_GRADE
     return strictest(*found)
 
 
@@ -378,46 +400,73 @@ def _leads_to(root: Path, target: Path) -> str | None:
         return None
 
 
-def _full_grade(root: Path, relative: str, places, seen: frozenset = frozenset()) -> str:
-    """The grade of a path by rules, places, records, links and, for a folder, its content.
+def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool = False) -> str:
+    """The highest grade of anything a program reaches through a path.
 
-    *seen*: folders already being looked into, for links that lead in a circle.
+    By rules, places, records and links; for a folder, everything inside it.
+    Each real folder is looked into once, whatever leads there, and one count
+    covers the whole answer. What this process cannot read, another may:
+    ``confidential``. *whole_project*: only the content counts, without ``.git``.
     """
-    relative = _normal(relative)
-    seen = seen | {relative}
-    target = Path(root) / relative
     rules = rules_of(root)
-    is_folder = target.is_dir()
+    worst = GRADES[-1]
+    grade, looked = GRADES[0], 0
+    waiting: list[tuple[Path, str]] = []
+    visited: set[str] = set()
 
-    def one(path: str, folder: bool) -> str:
+    def named(path: str, folder: bool) -> str:
         return strictest(
             grade_under(rules, path, folder=folder, places=places),
             recorded_above(root, path if folder else str(PurePosixPath(path).parent)),
         )
 
-    def with_link(entry: Path, path: str, folder: bool) -> str:
+    def reach(entry: Path, path: str) -> str:
+        """The grade of one name by both its ends; a folder waits to be looked into."""
         real = _leads_to(root, entry)
         if real is None:
-            return FAIL_CLOSED_GRADE
-        if real == path:
-            return one(path, folder)
-        beyond = one(real, folder) if real in seen else _full_grade(root, real, places, seen)
-        return strictest(one(path, folder), beyond)
+            return worst
+        folder = entry.is_dir()
+        found = named(path, folder)
+        if _key(real) != _key(path):
+            found = strictest(found, named(real, folder))
+            if folder:  # its content also has names under the link
+                found = strictest(found, *(rule.grade for rule in rules or () if rule.may_reach_into(path)))
+        if folder and real not in visited:
+            visited.add(real)
+            waiting.append((entry.resolve(), real))
+        return found
 
-    grade = with_link(target, relative, is_folder)
-    if is_folder:
-        for number, entry in enumerate(target.rglob("*")):
-            if grade == GRADES[-1]:
-                break
-            if number >= MAX_RECORD_ENTRIES:
-                return FAIL_CLOSED_GRADE
-            path = _normal(f"{relative}/{entry.relative_to(target).as_posix()}")
-            if entry.name == SOURCE_RECORD:
-                grade = strictest(grade, grade_in_record(entry))
-            if entry.is_symlink():
-                grade = strictest(grade, with_link(entry, path, entry.is_dir()))
-            elif not entry.is_dir():  # a rule like "*.pdf" names no folder
-                grade = strictest(grade, grade_under(rules, path, places=places))
+    try:
+        if whole_project:
+            visited.add("")
+            waiting.append((Path(root).resolve(), ""))
+        else:
+            grade = reach(Path(root) / _normal(relative), _normal(relative))
+        while waiting and grade != worst:
+            folder, name = waiting.pop()
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if whole_project and name == "" and entry.name == ".git":
+                        continue
+                    looked += 1
+                    if looked > MAX_RECORD_ENTRIES:
+                        return worst
+                    path = f"{name}/{entry.name}" if name else entry.name
+                    if entry.name == SOURCE_RECORD:
+                        grade = strictest(grade, grade_in_record(Path(entry.path)))
+                    if entry.is_symlink():
+                        grade = strictest(grade, reach(Path(entry.path), path))
+                    elif entry.is_dir():
+                        if path not in visited:
+                            visited.add(path)
+                            waiting.append((Path(entry.path), path))
+                    else:  # a rule like "*.pdf" names no folder
+                        grade = strictest(grade, grade_under(rules, path, places=places))
+                    if grade == worst:
+                        break
+    except OSError as exc:
+        logger.warning("%s in %s unreadable, failing closed: %s", relative or ".", root, exc)
+        return worst
     return grade
 
 
@@ -431,7 +480,7 @@ def check(
     this before they send a project file to an AI themselves. *places* are the
     :class:`Place` declarations of every app of the host.
     """
-    grade = _full_grade(root, relative, tuple(places))
+    grade = _reachable_grade(root, relative, tuple(places))
     if may_receive(clearance, grade):
         return None
     return Refusal(_normal(relative), grade, clearance, destination)
@@ -448,7 +497,7 @@ def with_rule(rules, relative: str, grade: str, *, folder: bool = False):
         return None
     rank(grade)
     path = _normal(relative) + ("/" if folder else "")
-    kept = [rule for rule in rules if rule.path.strip("/") != path.strip("/")]
+    kept = [rule for rule in rules if rule.pattern != _key(path)]
     return (*kept, Rule(path, grade))
 
 
