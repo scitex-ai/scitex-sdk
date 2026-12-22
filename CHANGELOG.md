@@ -10,6 +10,8 @@ All notable changes to `scitex-sdk`.
   (`find_numbers`: 1万4,008台, 38,260百万円, △6.8%, 1.2 million) and says when two
   are the same value, also when one is rounded (`same_value`), so that a host can
   hold what an AI says against what it was given.
+- The app shell says under the chat input that an AI's answer may contain errors
+  and that the source of important numbers should be checked.
 
 ### Fixed
 
