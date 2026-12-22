@@ -10,6 +10,11 @@ All notable changes to `scitex-sdk`.
 - Shared viewers always show file names, messages, diagrams and the Markdown
   preview's text as text, whatever characters they contain; raw HTML in a
   Markdown file is shown as written.
+
+## [0.5.29] - 2026-12-23
+
+### Added
+
 - New `scitex_sdk.grades`: one rule for which AI may receive a project's
   material (`public` < `internal` < `confidential`), for hosts and apps alike.
   Rules in `.scitex/grades.yaml`, a source's own record (only ever stricter),
