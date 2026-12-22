@@ -63,7 +63,14 @@ from ._decision import (
     decide,
     priority_class,
 )
-from ._measure import DEFAULT_MEMORY_SAMPLE_RATE, Measurement, flag_call, measured
+from ._measure import (
+    DEFAULT_MEMORY_SAMPLE_RATE,
+    Measurement,
+    flag_call,
+    measured,
+    note_project,
+    note_use,
+)
 from ._profiles import (
     EXCEEDED_FLAGS,
     EXPOSURES,
@@ -108,6 +115,8 @@ __all__ = [
     "key_hint",
     "key_link",
     "measured",
+    "note_project",
+    "note_use",
     "priority_class",
     "profile_for",
     "profiles",

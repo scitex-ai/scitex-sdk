@@ -440,6 +440,9 @@ def execute(
             call.project = _resolved_project(
                 resolve_project, caller, project_id, op.access == "write"
             )
+            from .api_tier import note_project
+
+            note_project(project_id)
         if op.paginated:
             limit = params.pop("limit", op.default_limit)
             if not 1 <= limit <= op.max_limit:

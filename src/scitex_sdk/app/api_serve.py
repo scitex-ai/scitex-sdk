@@ -32,7 +32,8 @@ these; the leaf owns none:
     ``Retry-After``) to refuse.
 ``SCITEX_API_METER`` (optional)
     ``record(event: dict)`` after every call (operation, caller, status,
-    duration, bytes; never bodies).
+    duration, bytes, project, models used; never bodies). A host of one app can
+    use :class:`scitex_sdk.app.api_metrics.FileMeter`.
 ``SCITEX_API_IDEMPOTENCY_STORE`` (required for write operations)
     ``get(key) -> (digest, status, body) | None`` and
     ``put(key, digest, status, body)``. :class:`InMemoryIdempotencyStore` is

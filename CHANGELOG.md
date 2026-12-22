@@ -4,6 +4,16 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Added
+
+- An operation says which language model it used and how many tokens
+  (`scitex_sdk.app.api_tier.note_use`). The meter event of every call now names
+  the project and the models used (`project`, `model_use`). Both are
+  information only; no limit or price follows from them.
+- `scitex_sdk.app.api_metrics`: `FileMeter` writes one JSON line per call, for an
+  app that runs without a metering host; `month_summary` adds a month up per
+  operation. A model without a price makes the cost unknown, never a guess.
+
 ### Fixed
 
 - The app shell no longer loads its icons from cdnjs. Font Awesome 6.5.0 is part
