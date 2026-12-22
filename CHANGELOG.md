@@ -12,6 +12,11 @@ All notable changes to `scitex-sdk`.
   PyYAML is now a core dependency.
   A host has to run this version before an app declares places: an older SDK
   refuses a descriptor that carries them.
+
+## [0.5.28] - 2026-12-23
+
+### Added
+
 - `ApiField` takes an optional `label`, the field's short name for people. It
   is the property's `title` in the JSON Schema (MCP tools and OpenAPI) and part
   of the catalogue's parameter rows, so a host can show it beside a value.
