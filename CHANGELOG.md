@@ -4,6 +4,10 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- `ApiField` takes an optional `label`, the field's short name for people. It
+  is the property's `title` in the JSON Schema (MCP tools and OpenAPI) and part
+  of the catalogue's parameter rows, so a host can show it beside a value.
+
 ## [0.5.27] - 2026-12-17
 
 ### Changed

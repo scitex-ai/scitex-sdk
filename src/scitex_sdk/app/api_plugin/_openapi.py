@@ -65,6 +65,8 @@ def _schema_fragment(schema: ApiSchema) -> dict[str, Any]:
     required: list[str] = []
     for item in schema.fields:
         entry: dict[str, Any] = {"type": item.type}
+        if item.label:
+            entry["title"] = item.label
         if item.description:
             entry["description"] = item.description
         if item.enum:
