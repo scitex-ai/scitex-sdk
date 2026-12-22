@@ -4,6 +4,12 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The app shell no longer loads its icons from cdnjs. Font Awesome 6.5.0 is part
+  of the package. When cdnjs did not answer, no script of an app's page ran, and
+  an app opened without internet had no icons.
+
 ## [0.5.30] - 2026-12-23
 
 ### Fixed
