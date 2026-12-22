@@ -22,8 +22,10 @@
              first paint. Inline by design — an external script would cost a
              render-blocking request on every page. -->
         {% include "scitex_sdk/ui/_theme_boot.html" %}
+        <!-- Icons come with the package (vendor/font-awesome/README.md): a page
+             waiting for a stylesheet from outside runs no script. -->
         <link rel="stylesheet"
-              href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+              href="{% static 'scitex_sdk/ui/vendor/font-awesome/css/all.min.css' %}" />
         <!-- scitex-ui workspace shell CSS (canonical source).
              theme.css carries the font tokens the base body typography needs. -->
         <link rel="stylesheet" href="{% static 'scitex_sdk/ui/css/shell/theme.css' %}" />
