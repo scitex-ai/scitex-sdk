@@ -213,6 +213,8 @@ def _params(op: ApiOperation) -> list:
             "required": bool(item.required),
             "description": item.description,
         }
+        if item.label:
+            row["label"] = item.label
         if item.enum:
             row["enum"] = list(item.enum)
         rows.append(row)
