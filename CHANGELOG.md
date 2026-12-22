@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.31] - 2026-12-23
+
 ### Added
 
 - `scitex_sdk.numbers_in_text` reads the numbers of a Japanese or English text
