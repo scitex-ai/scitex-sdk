@@ -17,7 +17,8 @@ PyYAML only; no web framework.
 
   The **last** rule that matches a path decides (as in ``.gitignore``), so
   list broad rules first and exceptions after. ``*`` and ``?`` are shell
-  wildcards and ``*`` crosses folders. This is the ONLY place where a material
+  wildcards and ``*`` crosses folders; with ``exact: true`` they are part of a
+  file's name, and the rule means that one name. This is the ONLY place where a material
   is graded looser than it would be without it (:func:`set_grade`), so it is
   the one file a host has to guard against its AIs.
 * **Places.** An app declares where it keeps what people told it, once, beside
@@ -54,7 +55,7 @@ import logging
 import os
 import unicodedata
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path, PurePosixPath
 
 logger = logging.getLogger(__name__)
@@ -122,19 +123,21 @@ class GradesFileError(ValueError):
 class Rule:
     path: str
     grade: str
+    #: ``path`` is a name, not a pattern: ``report[1].pdf`` is that file alone.
+    exact: bool = False
 
-    @property
+    @cached_property
     def pattern(self) -> str:
         return _key(self.path)
 
     def matches(self, relative: str) -> bool:
-        relative, pattern = _key(relative), self.pattern
-        # The name itself first: "report[1].pdf" is a file, not a character class.
-        return (
-            relative == pattern
-            or relative.startswith(pattern + "/")
-            or fnmatch.fnmatchcase(relative, pattern)
-        )
+        return self.matches_key(_key(relative))
+
+    def matches_key(self, key: str) -> bool:
+        """:meth:`matches` for a path already in the form it is compared in."""
+        if key == self.pattern or key.startswith(self.pattern + "/"):
+            return True
+        return not self.exact and fnmatch.fnmatchcase(key, self.pattern)
 
     def lies_inside(self, folder: str) -> bool:
         """True when the rule names something inside *folder*."""
@@ -143,6 +146,8 @@ class Rule:
 
     def may_reach_into(self, folder: str) -> bool:
         """True when a wildcard rule could match something named under *folder*."""
+        if self.exact:
+            return False
         pattern, inside = self.pattern, _key(folder) + "/"
         fixed = pattern[: min((pattern.index(c) for c in "*?[" if c in pattern), default=0)]
         if not fixed:  # "*.csv" matches a file by its real name as well; "*/x/*.csv" may not
@@ -163,18 +168,21 @@ class Place:
         if not self.path.strip("/") or ".." in parts or any(c in self.path for c in "*?["):
             raise ValueError(f"place {self.path!r} is not a plain path inside the project")
 
-    @property
+    @cached_property
     def folder(self) -> str:
         return _key(self.path)
 
     def holds(self, relative: str) -> bool:
         """True for the place itself and everything inside it."""
-        relative = _key(relative)
-        return relative == self.folder or relative.startswith(self.folder + "/")
+        return self.holds_key(_key(relative))
+
+    def holds_key(self, key: str) -> bool:
+        """:meth:`holds` for a path already in the form it is compared in."""
+        return key == self.folder or key.startswith(self.folder + "/")
 
     def named_by(self, rule: Rule) -> bool:
         """True when *rule* names the place or something inside it."""
-        return self.holds(rule.path)
+        return self.holds_key(rule.pattern)
 
 
 def parse(text: str) -> tuple[Rule, ...]:
@@ -202,7 +210,10 @@ def parse(text: str) -> tuple[Rule, ...]:
             raise GradesFileError(
                 f"rule {number}: grade {grade!r} is not one of {', '.join(GRADES)}"
             )
-        rules.append(Rule(path, grade))
+        exact = raw.get("exact", False)
+        if not isinstance(exact, bool):
+            raise GradesFileError(f"rule {number}: 'exact' is true or false")
+        rules.append(Rule(path, grade, exact))
     return tuple(rules)
 
 
@@ -271,10 +282,10 @@ def grade_under(rules, relative: str, *, folder: bool = False, places=()) -> str
     relative = _key(relative)
     decided = None
     for rule in rules:
-        if relative and rule.matches(relative):
+        if relative and rule.matches_key(relative):
             decided = rule
     grade = decided.grade if decided else DEFAULT_GRADE
-    here = [place for place in places if place.holds(relative)]
+    here = [place for place in places if place.holds_key(relative)]
     if here and decided is None:
         grade = strictest(*(place.grade for place in here))
     elif here:
@@ -497,8 +508,10 @@ def with_rule(rules, relative: str, grade: str, *, folder: bool = False):
         return None
     rank(grade)
     path = _normal(relative) + ("/" if folder else "")
-    kept = [rule for rule in rules if rule.pattern != _key(path)]
-    return (*kept, Rule(path, grade))
+    new = Rule(path, grade, exact=any(sign in path for sign in "*?["))
+    # A pattern somebody wrote with the same text means other files: it stays.
+    kept = [r for r in rules if r.pattern != new.pattern or r.exact != new.exact]
+    return (*kept, new)
 
 
 def render(rules) -> str:
@@ -506,7 +519,12 @@ def render(rules) -> str:
     import yaml
 
     body = yaml.safe_dump(
-        {"grades": [{"path": rule.path, "grade": rule.grade} for rule in rules]},
+        {
+            "grades": [
+                {"path": rule.path, "grade": rule.grade, **({"exact": True} if rule.exact else {})}
+                for rule in rules
+            ]
+        },
         sort_keys=False,
         allow_unicode=True,
     )

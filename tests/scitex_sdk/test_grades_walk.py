@@ -66,6 +66,57 @@ def test_a_graded_file_with_brackets_in_its_name_keeps_its_grade(project):
     assert answered == "confidential" and grades.check(project, "report[1].pdf", "internal") is not None
 
 
+def test_opening_a_file_with_brackets_opens_no_other_file(project):
+    # Arrange
+    names = ("report[1].pdf", "report1.pdf", "notes?.md", "notes1.md")
+    for name in names:
+        (project / name).write_text("words", encoding="utf-8")
+    # Act
+    for name in ("report[1].pdf", "notes?.md"):
+        grades.set_grade(project, name, "public")
+    leaving = [name for name in names if grades.check(project, name, "public") is None]
+    # Assert
+    assert leaving == ["report[1].pdf", "notes?.md"]
+
+
+def test_grading_a_file_keeps_a_pattern_written_with_the_same_text(project):
+    # Arrange
+    for name in ("report[1].pdf", "report1.pdf"):
+        (project / name).write_text("words", encoding="utf-8")
+    _rules(project, ("*", "public"), ("report[1].pdf", "confidential"))  # by hand: a pattern, for report1.pdf
+    # Act
+    grades.set_grade(project, "report[1].pdf", "public")
+    answers = [grades.check(project, name, "public") for name in ("report[1].pdf", "report1.pdf")]
+    # Assert
+    assert answers[0] is None and answers[1].grade == "confidential"
+
+
+def test_exact_is_true_or_false(project):
+    # Arrange
+    text = 'grades: [{path: a, grade: public, exact: "yes"}]'
+    # Act
+    with pytest.raises(grades.GradesFileError) as refused:
+        grades.parse(text)
+    # Assert
+    assert "exact" in str(refused.value)
+
+
+def test_a_rule_is_brought_into_its_compared_form_once(project, monkeypatch):
+    """One rule for each source: thousands of files against hundreds of rules."""
+    # Arrange
+    _rules(project, *((f"sources/s{number}/", "public") for number in range(200)))
+    folder = project / "many"
+    folder.mkdir()
+    for number in range(100):
+        (folder / f"{number}.txt").write_text("words", encoding="utf-8")
+    calls, key = [], grades._key
+    monkeypatch.setattr(grades, "_key", lambda path: calls.append(path) or key(path))
+    # Act
+    grades.check(project, "many", "internal")
+    # Assert
+    assert len(calls) < 1_000  # 200 rules + a few per file, not 200 x 100
+
+
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads everything")
 def test_a_folder_that_cannot_be_read_closes_the_folder_above(project):
     # Arrange
