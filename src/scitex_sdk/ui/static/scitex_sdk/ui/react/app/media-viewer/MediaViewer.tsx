@@ -8,6 +8,7 @@
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import type { BaseProps } from "../../_base/types";
+import { appendSvgImage } from "../../../ts/utils/svg-image";
 
 const CLS = "stx-app-media-viewer";
 
@@ -132,7 +133,7 @@ const DiagramRenderer: React.FC<{
               document.documentElement.getAttribute("data-theme") === "dark"
                 ? "dark"
                 : "default",
-            securityLevel: "loose",
+            securityLevel: "strict",
           });
 
           const id = `mmd-${Date.now()}`;
@@ -148,7 +149,7 @@ const DiagramRenderer: React.FC<{
           const graphviz = await Graphviz.load();
           const svg = graphviz.dot(code);
           if (containerRef.current) {
-            containerRef.current.innerHTML = svg;
+            appendSvgImage(containerRef.current, svg, filePath.split("/").pop() || "Diagram");
           }
         }
 

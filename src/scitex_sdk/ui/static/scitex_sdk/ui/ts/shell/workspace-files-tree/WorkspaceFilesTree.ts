@@ -3,6 +3,7 @@
  * Ported from scitex-cloud, uses FileTreeAdapter for backend abstraction
  */
 
+import { escapeHtml } from "../../utils/escape-html";
 import type { TreeItem, TreeConfig, WorkspaceMode, SortMode } from "./types";
 import { TreeStateManager } from "./_TreeState";
 import { TreeFilter } from "./_TreeFilter";
@@ -314,7 +315,7 @@ export class WorkspaceFilesTree {
 
   private showError(message: string): void {
     if (!this.container) return;
-    this.contentEl().innerHTML = `<div class="wft-error"><i class="fas fa-exclamation-triangle"></i><p>${message}</p></div>`;
+    this.contentEl().innerHTML = `<div class="wft-error"><i class="fas fa-exclamation-triangle"></i><p>${escapeHtml(message)}</p></div>`;
   }
   private boundKeyboardHandler: ((e: KeyboardEvent) => void) | null = null;
 
