@@ -4,6 +4,12 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- Shared tables show and save every cell exactly as the file says:
+  "2026-01-01", "3 mg", "007" and 0.00001 are no longer turned into 2026, 3, 7
+  and 0.0000, and a header with a comma is quoted when a table is saved.
+- Shared viewers always show file names, messages, diagrams and the Markdown
+  preview's text as text, whatever characters they contain; raw HTML in a
+  Markdown file is shown as written.
 - New `scitex_sdk.grades`: one rule for which AI may receive a project's
   material (`public` < `internal` < `confidential`), for hosts and apps alike.
   Rules in `.scitex/grades.yaml`, a source's own record (only ever stricter),
