@@ -4,6 +4,10 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.30] - 2026-12-23
+
+### Fixed
+
 - Shared tables show and save every cell exactly as the file says:
   "2026-01-01", "3 mg", "007" and 0.00001 are no longer turned into 2026, 3, 7
   and 0.0000, and a header with a comma is quoted when a table is saved.
