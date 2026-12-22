@@ -282,7 +282,8 @@ def dump_inert_descriptor(plugin: ApiPlugin) -> str:
     """Serialize a validated plugin declaration to inert JSON text.
 
     Optional keys added after 0.5.0 are written only when they say something
-    (``routes[].secret_fields`` and a field's ``label`` only when non-empty), so
+    (``routes[].secret_fields``, a field's ``label`` and the plugin's ``places``
+    only when non-empty), so
     a plugin that does not use them produces exactly the descriptor 0.5.0 did and older SDKs keep
     reading it. A missing key parses back to its default.
     """
@@ -292,6 +293,8 @@ def dump_inert_descriptor(plugin: ApiPlugin) -> str:
     for route in data.get("routes", ()):
         if not route.get("secret_fields"):
             route.pop("secret_fields", None)
+    if not data.get("places"):
+        data.pop("places", None)
     _drop_empty_labels(data)
     return json.dumps(data, sort_keys=True, indent=1)
 
