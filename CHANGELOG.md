@@ -4,6 +4,13 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Added
+
+- `scitex_sdk.numbers_in_text` reads the numbers of a Japanese or English text
+  (`find_numbers`: 1万4,008台, 38,260百万円, △6.8%, 1.2 million) and says when two
+  are the same value, also when one is rounded (`same_value`), so that a host can
+  hold what an AI says against what it was given.
+
 ## [0.5.30] - 2026-12-23
 
 ### Fixed
