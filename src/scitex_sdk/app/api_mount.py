@@ -266,12 +266,24 @@ def admitted_routes(plugin: ApiPlugin, admission: ApiAdmission) -> list:
     ]
 
 
+def _drop_empty_labels(data: Any) -> None:
+    """Remove ``"label": ""`` wherever a field is declared, in place."""
+    if isinstance(data, dict):
+        if data.get("label") == "":
+            del data["label"]
+        for value in data.values():
+            _drop_empty_labels(value)
+    elif isinstance(data, (list, tuple)):
+        for value in data:
+            _drop_empty_labels(value)
+
+
 def dump_inert_descriptor(plugin: ApiPlugin) -> str:
     """Serialize a validated plugin declaration to inert JSON text.
 
     Optional keys added after 0.5.0 are written only when they say something
-    (``routes[].secret_fields`` only when non-empty), so a plugin that does not
-    use them produces exactly the descriptor 0.5.0 did and older SDKs keep
+    (``routes[].secret_fields`` and a field's ``label`` only when non-empty), so
+    a plugin that does not use them produces exactly the descriptor 0.5.0 did and older SDKs keep
     reading it. A missing key parses back to its default.
     """
     if not isinstance(plugin, ApiPlugin):
@@ -280,6 +292,7 @@ def dump_inert_descriptor(plugin: ApiPlugin) -> str:
     for route in data.get("routes", ()):
         if not route.get("secret_fields"):
             route.pop("secret_fields", None)
+    _drop_empty_labels(data)
     return json.dumps(data, sort_keys=True, indent=1)
 
 

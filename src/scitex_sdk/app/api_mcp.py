@@ -59,6 +59,8 @@ class McpToolSpec:
 
 def _property(f) -> dict:
     prop = {"type": f.type}
+    if f.label:
+        prop["title"] = f.label
     if f.description:
         prop["description"] = f.description
     if f.enum:

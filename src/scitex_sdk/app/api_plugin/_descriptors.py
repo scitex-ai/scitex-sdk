@@ -30,13 +30,19 @@ from ._validators import (
 
 @dataclass(frozen=True)
 class ApiField:
-    """One declared field of a request or response body."""
+    """One declared field of a request or response body.
+
+    ``label`` is its short name for people ("Issue"), in the app's language: a
+    host shows it beside a value, for example where a user confirms a step.
+    It is the property's ``title`` in the JSON Schema.
+    """
 
     name: str
     type: str = "string"
     required: bool = True
     description: str = ""
     enum: Sequence[str] = field(default_factory=tuple)
+    label: str = ""
 
     def __post_init__(self) -> None:
         # The validated form IS the stored form, for every value below: each
@@ -56,6 +62,9 @@ class ApiField:
             )
         object.__setattr__(self, "description", _require_text_or_empty(
             self.description, f"description of field {self.name!r}"
+        ))
+        object.__setattr__(self, "label", _require_text_or_empty(
+            self.label, f"label of field {self.name!r}"
         ))
         object.__setattr__(self, "enum", _strip_all(
             _require_elements(self.enum, str, f"enum of field {self.name!r}"),
