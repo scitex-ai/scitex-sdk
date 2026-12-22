@@ -4,6 +4,11 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Added
+
+- The app shell says under the chat input that an AI's answer may contain errors
+  and that the source of important numbers should be checked.
+
 ### Fixed
 
 - The app shell no longer loads its icons from cdnjs. Font Awesome 6.5.0 is part
