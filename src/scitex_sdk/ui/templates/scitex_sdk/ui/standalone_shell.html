@@ -22,8 +22,10 @@
              first paint. Inline by design — an external script would cost a
              render-blocking request on every page. -->
         {% include "scitex_sdk/ui/_theme_boot.html" %}
+        <!-- Icons come with the package (vendor/font-awesome/README.md): a page
+             waiting for a stylesheet from outside runs no script. -->
         <link rel="stylesheet"
-              href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+              href="{% static 'scitex_sdk/ui/vendor/font-awesome/css/all.min.css' %}" />
         <!-- scitex-ui workspace shell CSS (canonical source).
              theme.css carries the font tokens the base body typography needs. -->
         <link rel="stylesheet" href="{% static 'scitex_sdk/ui/css/shell/theme.css' %}" />
@@ -216,6 +218,10 @@
                                         <i class="fas fa-cog"></i>
                                     </button>
                                 </div>
+                                <p class="stx-shell-ai-answer-note"
+                                   style="margin:4px 2px 0; font-size:0.75em; line-height:1.35; color:var(--text-muted, inherit)">
+                                    {% trans "Answers from SciTeX's AI may contain errors. Check the source of important numbers." %}
+                                </p>
                                 <div class="stx-shell-ai-vol">
                                     <span class="stx-shell-ai-vol-bar" hidden></span>
                                     <span class="stx-shell-ai-vol-bar" hidden></span>
