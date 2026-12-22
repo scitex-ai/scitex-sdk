@@ -11,6 +11,7 @@
  * - Edit / Preview mode toggle for markdown files
  */
 
+import { escapeHtml } from "../../utils/escape-html";
 import { gettext } from "../../_base/gettext";
 import { MarkdownPreviewPanel } from "./_MarkdownPreview";
 import { TabManager } from "./_TabManager";
@@ -255,7 +256,7 @@ export class ViewerManager {
     if (!viewer) {
       this.mediaContainer.innerHTML = `
         <div class="ws-viewer-placeholder">
-          <p>Cannot preview: <code>${filePath.split("/").pop()}</code></p>
+          <p>Cannot preview: <code>${escapeHtml(filePath.split("/").pop())}</code></p>
         </div>`;
       return;
     }
@@ -265,7 +266,7 @@ export class ViewerManager {
       console.error("[ViewerManager] Viewer render error:", err);
       this.mediaContainer.innerHTML = `
         <div class="ws-viewer-placeholder">
-          <p>Error rendering file: ${err instanceof Error ? err.message : String(err)}</p>
+          <p>Error rendering file: ${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
         </div>`;
     }
   }

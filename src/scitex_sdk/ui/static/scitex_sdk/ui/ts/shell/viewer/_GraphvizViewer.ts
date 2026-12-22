@@ -5,6 +5,8 @@
  * Uses ViewerAdapter for file content fetching.
  */
 
+import { errorText, escapeHtml } from "../../utils/escape-html";
+import { appendSvgImage } from "../../utils/svg-image";
 import type { Viewer, ViewerAdapter } from "./types";
 
 export class GraphvizViewer implements Viewer {
@@ -25,7 +27,7 @@ export class GraphvizViewer implements Viewer {
       code = (result.content ?? "").trim();
     } catch (err: any) {
       if (err.name === "AbortError") return;
-      container.innerHTML = `<div style="color:#e55; padding:10px;">Failed to load: ${filePath}</div>`;
+      container.innerHTML = `<div style="color:#e55; padding:10px;">Failed to load: ${escapeHtml(filePath)}</div>`;
       return;
     }
 
@@ -42,7 +44,7 @@ export class GraphvizViewer implements Viewer {
 
       const wrapper = document.createElement("div");
       wrapper.style.cssText = "padding:16px; overflow:auto; height:100%;";
-      wrapper.innerHTML = svg;
+      appendSvgImage(wrapper, svg, filePath.split("/").pop() || "Diagram");
 
       container.innerHTML = "";
       container.appendChild(wrapper);
@@ -50,7 +52,7 @@ export class GraphvizViewer implements Viewer {
       console.error("[GraphvizViewer] Render error:", err);
       container.innerHTML = `
         <div style="color:#e55; padding:10px;">
-          Failed to render diagram: ${err instanceof Error ? err.message : String(err)}
+          Failed to render diagram: ${escapeHtml(errorText(err))}
         </div>
       `;
     }

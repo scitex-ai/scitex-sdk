@@ -5,6 +5,8 @@
  * Ported from scitex-cloud media-viewer.
  */
 
+import { errorText, escapeHtml } from "../../utils/escape-html";
+import { appendSvgImage } from "../../utils/svg-image";
 import type { MediaViewerConfig } from "./types";
 
 const CLS = "stx-app-media-viewer";
@@ -46,7 +48,7 @@ export class GraphvizViewer {
 
       const wrapper = document.createElement("div");
       wrapper.className = `${CLS}__graphviz-wrapper`;
-      wrapper.innerHTML = svg;
+      appendSvgImage(wrapper, svg, filePath.split("/").pop() || "Diagram");
       container.innerHTML = "";
       container.appendChild(wrapper);
     } catch (err) {
@@ -54,7 +56,7 @@ export class GraphvizViewer {
       container.innerHTML = `
         <div class="${CLS}__error">
           <i class="fas fa-exclamation-triangle"></i>
-          <p>Failed to render diagram: ${err instanceof Error ? err.message : String(err)}</p>
+          <p>Failed to render diagram: ${escapeHtml(errorText(err))}</p>
         </div>
       `;
     }

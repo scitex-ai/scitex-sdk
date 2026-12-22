@@ -4,6 +4,7 @@
  * Ported from scitex-cloud media-viewer, adapted for scitex-ui conventions.
  */
 
+import { escapeHtml } from "../../utils/escape-html";
 import type { MediaViewerConfig } from "./types";
 
 const CLS = "stx-app-media-viewer";
@@ -52,7 +53,7 @@ export class ImageViewer {
     toolbar.innerHTML = `
       <div class="${CLS}__toolbar-left">
         <i class="fas fa-image"></i>
-        <span title="${filePath}">${fileName}</span>
+        <span title="${escapeHtml(filePath)}">${escapeHtml(fileName)}</span>
       </div>
     `;
 

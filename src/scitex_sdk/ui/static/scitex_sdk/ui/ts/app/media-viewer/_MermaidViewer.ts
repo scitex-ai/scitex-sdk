@@ -5,6 +5,7 @@
  * Ported from scitex-cloud media-viewer.
  */
 
+import { errorText, escapeHtml } from "../../utils/escape-html";
 import type { MediaViewerConfig } from "./types";
 
 const CLS = "stx-app-media-viewer";
@@ -47,23 +48,27 @@ export class MermaidViewer {
           document.documentElement.getAttribute("data-theme") === "dark"
             ? "dark"
             : "default",
-        securityLevel: "loose",
+        securityLevel: "strict",
       });
 
       const id = `mmd-${Date.now()}`;
       const wrapper = document.createElement("div");
       wrapper.className = `${CLS}__mermaid-wrapper`;
-      wrapper.innerHTML = `<div class="mermaid" id="${id}">${code}</div>`;
+      const diagram = document.createElement("div");
+      diagram.className = "mermaid";
+      diagram.id = id;
+      diagram.textContent = code;
+      wrapper.appendChild(diagram);
       container.innerHTML = "";
       container.appendChild(wrapper);
 
-      await mermaid.run({ nodes: [wrapper.querySelector(".mermaid")!] });
+      await mermaid.run({ nodes: [diagram] });
     } catch (err) {
       console.error("[MermaidViewer] Render error:", err);
       container.innerHTML = `
         <div class="${CLS}__error">
           <i class="fas fa-exclamation-triangle"></i>
-          <p>Failed to render diagram: ${err instanceof Error ? err.message : String(err)}</p>
+          <p>Failed to render diagram: ${escapeHtml(errorText(err))}</p>
         </div>
       `;
     }

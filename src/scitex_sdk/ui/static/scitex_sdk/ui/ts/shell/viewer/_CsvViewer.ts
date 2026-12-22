@@ -6,6 +6,7 @@
  * Uses ViewerAdapter for file content fetching.
  */
 
+import { escapeHtml } from "../../utils/escape-html";
 import type { Viewer, ViewerAdapter } from "./types";
 
 export class CsvViewer implements Viewer {
@@ -34,7 +35,7 @@ export class CsvViewer implements Viewer {
       rawText = result.content;
     } catch (err: any) {
       if (err.name === "AbortError") return;
-      content.innerHTML = `<div style="color:#e55; padding:10px;">Failed to load: ${fileName}</div>`;
+      content.innerHTML = `<div style="color:#e55; padding:10px;">Failed to load: ${escapeHtml(fileName)}</div>`;
       return;
     }
 
