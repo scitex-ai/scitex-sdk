@@ -10,6 +10,8 @@ All notable changes to `scitex-sdk`.
   places an app declares (`build_plugin(..., places=[Place("data/surveys",
   "confidential")])`), links by both ends, and folders by everything they hold.
   PyYAML is now a core dependency.
+  A host has to run this version before an app declares places: an older SDK
+  refuses a descriptor that carries them.
 - `ApiField` takes an optional `label`, the field's short name for people. It
   is the property's `title` in the JSON Schema (MCP tools and OpenAPI) and part
   of the catalogue's parameter rows, so a host can show it beside a value.

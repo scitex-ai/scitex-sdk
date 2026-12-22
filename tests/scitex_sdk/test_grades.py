@@ -162,6 +162,34 @@ def test_a_place_is_a_plain_path_with_a_known_grade(path, grade):
     assert refused.value.args
 
 
+def test_an_installed_apps_declaration_carries_its_places():
+    """A host reads the declaration from the installed package, without importing the app."""
+    # Arrange
+    from scitex_sdk.app.api_mount import dump_inert_descriptor, parse_inert_descriptor
+    from scitex_sdk.app.api_ops import ApiOperation, build_plugin
+
+    operation = ApiOperation("lab", "forms", "summary", "lab.ops:forms_summary", summary="Count the forms.", item=False)
+    # Act
+    read_back = parse_inert_descriptor(dump_inert_descriptor(build_plugin("lab", "Lab", "1", [operation], places=PLACES)))
+    without = dump_inert_descriptor(build_plugin("lab", "Lab", "1", [operation]))
+    # Assert
+    assert tuple(read_back.places) == PLACES and "places" not in without
+
+
+def test_a_declaration_with_a_bad_place_is_refused():
+    # Arrange
+    from scitex_sdk.app.api_mount import AdmissionDenied, dump_inert_descriptor, parse_inert_descriptor
+    from scitex_sdk.app.api_ops import ApiOperation, build_plugin
+
+    operation = ApiOperation("lab", "forms", "summary", "lab.ops:forms_summary", summary="Count the forms.", item=False)
+    text = dump_inert_descriptor(build_plugin("lab", "Lab", "1", [operation], places=PLACES)).replace("data/surveys", "../other")
+    # Act
+    with pytest.raises(AdmissionDenied) as refused:
+        parse_inert_descriptor(text)
+    # Assert
+    assert "place" in str(refused.value)
+
+
 def test_an_app_declares_its_places_beside_its_operations():
     # Arrange
     from scitex_sdk.app.api_ops import ApiOperation, build_plugin
