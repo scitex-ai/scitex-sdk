@@ -4,6 +4,7 @@
  * Ported from scitex-cloud media-viewer.
  */
 
+import { escapeHtml } from "../../utils/escape-html";
 import type { MediaViewerConfig } from "./types";
 
 const CLS = "stx-app-media-viewer";
@@ -24,7 +25,7 @@ export class BinaryPlaceholder {
     wrapper.innerHTML = `
       <i class="fas fa-file-archive ${CLS}__binary-icon"></i>
       <h3>Binary File</h3>
-      <p>${fileName}</p>
+      <p>${escapeHtml(fileName)}</p>
       <p class="${CLS}__binary-info">Cannot preview ${ext} files</p>
     `;
 

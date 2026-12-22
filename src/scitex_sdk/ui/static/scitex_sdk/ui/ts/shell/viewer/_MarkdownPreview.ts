@@ -1,12 +1,45 @@
 /**
  * MarkdownPreview - Rich markdown renderer for the workspace viewer.
  *
- * Ported from scitex-cloud's workspace-viewer/_MarkdownPreview.ts (identical).
- * Renders markdown with inline images, cards, tables, code blocks,
- * audio/video players.
+ * Renders markdown with:
+ * - Inline images (resolved via project file API)
+ * - Expandable cards (<details> blocks)
+ * - Audio/video players (links to media files)
+ * - Tables (standard markdown tables)
+ * - Syntax-highlighted code blocks
+ *
+ * SANITISED: files come from any project a reader can open, including other
+ * people's public projects, so the source is untrusted. Every piece of text is
+ * HTML-escaped BEFORE markdown syntax is turned into tags; raw HTML in the
+ * source is shown as text, never injected; link and media URLs are limited to
+ * http(s), mailto, in-page anchors and project-relative paths (no
+ * javascript:, vbscript: or data: other than data:image).
  */
 
 import type { ViewerAdapter } from "./types";
+
+/** Decode the entities escapeHtml introduced, to inspect a URL's scheme. */
+function unescapeHtml(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * True when a (decoded) URL is safe to put in href/src: no script-capable
+ * scheme. Control characters and whitespace are stripped first, as browsers
+ * do, so "java\tscript:" cannot slip through.
+ */
+export function isSafeUrl(url: string, allowDataImage = false): boolean {
+  const compact = url.replace(/[\u0000-\u0020\u007f]+/g, "").toLowerCase();
+  const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/);
+  if (!scheme) return true; // relative path, #anchor, //host
+  if (["http", "https", "mailto"].includes(scheme[1])) return true;
+  return allowDataImage && /^data:image\/(png|jpe?g|gif|webp);/.test(compact);
+}
 
 /** Build a URL for a project file (image, audio, video). */
 function resolveFileUrl(src: string, adapter: ViewerAdapter | null): string {
@@ -21,26 +54,31 @@ function resolveFileUrl(src: string, adapter: ViewerAdapter | null): string {
   return src;
 }
 
+/** Check if a URL points to an audio file. */
 function isAudioUrl(url: string): boolean {
   return /\.(mp3|wav|ogg|flac|aac|m4a)(\?|$)/i.test(url);
 }
 
+/** Check if a URL points to a video file. */
 function isVideoUrl(url: string): boolean {
   return /\.(mp4|webm|ogv|mov|avi)(\?|$)/i.test(url);
 }
 
+/** Escape HTML special characters. */
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
-export function renderMarkdown(
-  markdown: string,
-  adapter: ViewerAdapter | null,
-): string {
+/**
+ * Render markdown to HTML with rich media support.
+ * Uses a simple line-by-line parser (no external dependencies).
+ */
+export function renderMarkdown(markdown: string, adapter: ViewerAdapter | null): string {
   const lines = markdown.split("\n");
   const html: string[] = [];
   let inCodeBlock = false;
@@ -52,6 +90,7 @@ export function renderMarkdown(
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
 
+    // Code blocks
     if (line.startsWith("```")) {
       if (inCodeBlock) {
         html.push(renderCodeBlock(codeLines.join("\n"), codeLanguage));
@@ -71,6 +110,7 @@ export function renderMarkdown(
       continue;
     }
 
+    // Table rows
     if (line.trim().startsWith("|") && line.trim().endsWith("|")) {
       tableRows.push(line);
       inTable = true;
@@ -79,6 +119,7 @@ export function renderMarkdown(
       flushTable();
     }
 
+    // Headings
     const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
     if (headingMatch) {
       const level = headingMatch[1].length;
@@ -87,21 +128,22 @@ export function renderMarkdown(
       continue;
     }
 
+    // Horizontal rule
     if (/^(-{3,}|_{3,}|\*{3,})$/.test(line.trim())) {
       html.push("<hr>");
       continue;
     }
 
-    if (line.trim().startsWith("<")) {
-      html.push(line);
-      continue;
-    }
+    // Raw HTML is NOT passed through (see the header): it falls through to a
+    // paragraph below, where renderInline escapes it into visible text.
 
+    // Empty line
     if (line.trim() === "") {
       html.push("");
       continue;
     }
 
+    // List items
     const ulMatch = line.match(/^(\s*)[-*+]\s+(.+)$/);
     if (ulMatch) {
       html.push(
@@ -118,6 +160,7 @@ export function renderMarkdown(
       continue;
     }
 
+    // Blockquote
     if (line.startsWith("> ")) {
       html.push(
         `<blockquote class="md-blockquote">${renderInline(line.slice(2), adapter)}</blockquote>`,
@@ -125,9 +168,11 @@ export function renderMarkdown(
       continue;
     }
 
+    // Regular paragraph
     html.push(`<p>${renderInline(line, adapter)}</p>`);
   }
 
+  // Flush remaining
   if (inCodeBlock) {
     html.push(renderCodeBlock(codeLines.join("\n"), codeLanguage));
   }
@@ -137,52 +182,72 @@ export function renderMarkdown(
 
   function flushTable(): void {
     if (!inTable || tableRows.length === 0) return;
-    html.push(renderTable(tableRows));
+    html.push(renderTable(tableRows, adapter));
     tableRows = [];
     inTable = false;
   }
 }
 
-function renderInline(text: string, adapter: ViewerAdapter | null): string {
+/** Render inline markdown (bold, italic, code, links, images). */
+function renderInline(raw: string, adapter: ViewerAdapter | null): string {
+  // Escape the whole line first; markdown syntax survives escaping, so the
+  // tags added below are the ONLY tags in the output.
+  let text = escapeHtml(raw);
+
+  // Images: ![alt](src) — may render as audio/video player
   text = text.replace(
-    /!\[([^\]]*)\]\(([^)]+)\)/g,
-    (_match, alt: string, src: string) => {
-      const resolvedSrc = resolveFileUrl(src, adapter);
-      if (isAudioUrl(src)) {
-        return `<div class="md-player"><audio controls preload="metadata"><source src="${escapeHtml(resolvedSrc)}"></audio><span class="md-player-label">${escapeHtml(alt || src)}</span></div>`;
+    /!\[([^\]]*)\]\(([^)\s]+)\)/g,
+    (match, alt: string, src: string) => {
+      const decoded = unescapeHtml(src);
+      if (!isSafeUrl(decoded, true)) return match;
+      const resolvedSrc = escapeHtml(resolveFileUrl(decoded, adapter));
+      if (isAudioUrl(decoded)) {
+        return `<div class="md-player"><audio controls preload="metadata"><source src="${resolvedSrc}"></audio><span class="md-player-label">${alt || src}</span></div>`;
       }
-      if (isVideoUrl(src)) {
-        return `<div class="md-player"><video controls preload="metadata" style="max-width:100%"><source src="${escapeHtml(resolvedSrc)}"></video></div>`;
+      if (isVideoUrl(decoded)) {
+        return `<div class="md-player"><video controls preload="metadata" style="max-width:100%"><source src="${resolvedSrc}"></video></div>`;
       }
-      return `<img class="md-image" src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(alt)}" loading="lazy">`;
+      return `<img class="md-image" src="${resolvedSrc}" alt="${alt}" loading="lazy">`;
     },
   );
 
+  // Links: [text](url)
   text = text.replace(
-    /\[([^\]]+)\]\(([^)]+)\)/g,
-    (_match, label: string, href: string) => {
-      if (isAudioUrl(href)) {
-        const resolvedHref = resolveFileUrl(href, adapter);
-        return `<div class="md-player"><audio controls preload="metadata"><source src="${escapeHtml(resolvedHref)}"></audio><span class="md-player-label">${escapeHtml(label)}</span></div>`;
+    /\[([^\]]+)\]\(([^)\s]+)\)/g,
+    (match, label: string, href: string) => {
+      const decoded = unescapeHtml(href);
+      if (!isSafeUrl(decoded)) return match;
+      // Media links rendered as players
+      if (isAudioUrl(decoded)) {
+        const resolvedHref = escapeHtml(resolveFileUrl(decoded, adapter));
+        return `<div class="md-player"><audio controls preload="metadata"><source src="${resolvedHref}"></audio><span class="md-player-label">${label}</span></div>`;
       }
-      if (isVideoUrl(href)) {
-        const resolvedHref = resolveFileUrl(href, adapter);
-        return `<div class="md-player"><video controls preload="metadata" style="max-width:100%"><source src="${escapeHtml(resolvedHref)}"></video></div>`;
+      if (isVideoUrl(decoded)) {
+        const resolvedHref = escapeHtml(resolveFileUrl(decoded, adapter));
+        return `<div class="md-player"><video controls preload="metadata" style="max-width:100%"><source src="${resolvedHref}"></video></div>`;
       }
-      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${escapeHtml(label)}</a>`;
+      return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     },
   );
 
+  // Bold: **text** or __text__
   text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/__(.+?)__/g, "<strong>$1</strong>");
+
+  // Italic: *text* or _text_
   text = text.replace(/\*(.+?)\*/g, "<em>$1</em>");
   text = text.replace(/_(.+?)_/g, "<em>$1</em>");
+
+  // Inline code: `code`
   text = text.replace(/`([^`]+)`/g, '<code class="md-inline-code">$1</code>');
+
+  // Strikethrough: ~~text~~
   text = text.replace(/~~(.+?)~~/g, "<del>$1</del>");
 
   return text;
 }
 
+/** Render a fenced code block. */
 function renderCodeBlock(code: string, language: string): string {
   const langClass = language ? ` data-language="${escapeHtml(language)}"` : "";
   const langLabel = language
@@ -191,7 +256,8 @@ function renderCodeBlock(code: string, language: string): string {
   return `<div class="md-code-block"${langClass}>${langLabel}<pre><code>${escapeHtml(code)}</code></pre></div>`;
 }
 
-function renderTable(rows: string[]): string {
+/** Render a markdown table from pipe-delimited rows. */
+function renderTable(rows: string[], adapter: ViewerAdapter | null): string {
   if (rows.length === 0) return "";
 
   const parseRow = (row: string): string[] =>
@@ -200,6 +266,7 @@ function renderTable(rows: string[]): string {
       .slice(1, -1)
       .map((c) => c.trim());
 
+  // Check if row 2 is a separator (---|----|---)
   const isSeparator = (row: string): boolean =>
     /^\|[\s:]*-{2,}[\s:]*(\|[\s:]*-{2,}[\s:]*)*\|$/.test(row.trim());
 
@@ -216,7 +283,7 @@ function renderTable(rows: string[]): string {
     if (!headerDone) html.push("<thead>");
     html.push("<tr>");
     for (const cell of cells) {
-      html.push(`<${tag}>${cell}</${tag}>`);
+      html.push(`<${tag}>${renderInline(cell, adapter)}</${tag}>`);
     }
     html.push("</tr>");
     if (!headerDone) {

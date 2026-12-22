@@ -5,6 +5,7 @@
  * Ported from scitex-cloud media-viewer.
  */
 
+import { escapeHtml } from "../../utils/escape-html";
 import type { MediaViewerConfig } from "./types";
 
 const CLS = "stx-app-media-viewer";
@@ -49,7 +50,7 @@ export class PdfViewer {
     toolbar.innerHTML = `
       <div class="${CLS}__toolbar-left">
         <i class="fas fa-file-pdf"></i>
-        <span title="${filePath}">${fileName}</span>
+        <span title="${escapeHtml(filePath)}">${escapeHtml(fileName)}</span>
       </div>
       <div class="${CLS}__toolbar-center">
         <div class="${CLS}__pdf-controls">
@@ -131,7 +132,7 @@ export class PdfViewer {
           <div class="${CLS}__error">
             <i class="fas fa-exclamation-triangle"></i>
             <p>Failed to load PDF</p>
-            <small>${filePath}</small>
+            <small>${escapeHtml(filePath)}</small>
           </div>
         `;
       }
