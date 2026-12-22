@@ -4,6 +4,19 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.29] - 2026-12-23
+
+### Added
+
+- New `scitex_sdk.grades`: one rule for which AI may receive a project's
+  material (`public` < `internal` < `confidential`), for hosts and apps alike.
+  Rules in `.scitex/grades.yaml`, a source's own record (only ever stricter),
+  places an app declares (`build_plugin(..., places=[Place("data/surveys",
+  "confidential")])`), links by both ends, and folders by everything they hold.
+  PyYAML is now a core dependency.
+  A host has to run this version before an app declares places: an older SDK
+  refuses a descriptor that carries them.
+
 ## [0.5.28] - 2026-12-23
 
 ### Added

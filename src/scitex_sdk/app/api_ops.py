@@ -31,6 +31,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from ..grades import Place
 from .api_plugin import (
     ApiError,
     ApiField,
@@ -288,13 +289,16 @@ def build_plugin(
     *,
     oauth_base: str = DEFAULT_OAUTH_BASE,
     contract: str = CONTRACT_MAJOR,
+    places: Sequence[Place] = (),
 ) -> ApiPlugin:
     """The :class:`ApiPlugin` of ``operations`` (all of one ``package``).
 
     The OAuth provider is derived too: every operation's scope is declared
     with a description, so the plugin's scope catalogue is complete by
     construction. ``contract`` is the API contract major the declaration
-    follows (API-D003); this SDK refuses one it does not support.
+    follows (API-D003); this SDK refuses one it does not support. ``places``
+    are the project folders the app grades by where they lie
+    (:class:`scitex_sdk.grades.Place`); a host checks them for every package.
     """
     _name(package, "package")
     if package in RESERVED_PACKAGES:
@@ -330,6 +334,7 @@ def build_plugin(
         api_version=api_version,
         routes=tuple(op.route() for op in operations),
         contract=contract,
+        places=tuple(places),
         # An all-public plugin declares no scope, so it has no OAuth scheme.
         oauth=(
             OAuthProvider(
