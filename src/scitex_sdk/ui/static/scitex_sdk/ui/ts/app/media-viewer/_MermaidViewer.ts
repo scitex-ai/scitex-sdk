@@ -5,7 +5,7 @@
  * Ported from scitex-cloud media-viewer.
  */
 
-import { escapeHtml } from "../../utils/escape-html";
+import { errorText, escapeHtml } from "../../utils/escape-html";
 import type { MediaViewerConfig } from "./types";
 
 const CLS = "stx-app-media-viewer";
@@ -68,7 +68,7 @@ export class MermaidViewer {
       container.innerHTML = `
         <div class="${CLS}__error">
           <i class="fas fa-exclamation-triangle"></i>
-          <p>Failed to render diagram: ${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
+          <p>Failed to render diagram: ${escapeHtml(errorText(err))}</p>
         </div>
       `;
     }

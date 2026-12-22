@@ -8,6 +8,7 @@
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import type { BaseProps } from "../../_base/types";
+import { errorText } from "../../../ts/utils/escape-html";
 import { appendSvgImage } from "../../../ts/utils/svg-image";
 
 const CLS = "stx-app-media-viewer";
@@ -157,7 +158,7 @@ const DiagramRenderer: React.FC<{
       } catch (err) {
         if (!cancelled) {
           console.error(`[${type}Viewer] Render error:`, err);
-          setError(err instanceof Error ? err.message : String(err));
+          setError(errorText(err));
           setLoading(false);
         }
       }
