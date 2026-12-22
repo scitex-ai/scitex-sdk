@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ...grades import Place
 from ._base import (
     _CONTRACT_RE,
     DEFAULT_CONTRACT,
@@ -119,6 +120,11 @@ class ApiPlugin:
     time against the majors it serves. Only its spelling is validated here: a
     descriptor declaring a major this SDK does not serve must still PARSE, so
     the host can refuse it by rule id instead of failing to read it.
+
+    ``places`` are the project folders whose content the app grades by where it
+    lies (:class:`scitex_sdk.grades.Place`), e.g. the answers people gave. They
+    are declared here because a host needs them for the operations of EVERY
+    package, not only of this one.
     """
 
     id: str
@@ -127,6 +133,7 @@ class ApiPlugin:
     routes: Sequence[ApiRoute] = field(default_factory=tuple)
     oauth: OAuthProvider | None = None
     contract: str = DEFAULT_CONTRACT
+    places: Sequence[Place] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         # Stored in validated form: the id prefixes every operationId and names
@@ -149,6 +156,9 @@ class ApiPlugin:
                 "contract is a major version such as '1'"
             )
         object.__setattr__(self, "contract", contract)
+        object.__setattr__(self, "places", _require_elements(
+            self.places, Place, f"places of api plugin {self.id!r}"
+        ))
         if self.oauth is not None and not isinstance(self.oauth, OAuthProvider):
             raise ApiPluginContractError(
                 f"oauth of api plugin {self.id!r} is {self.oauth!r}, a "

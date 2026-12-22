@@ -4,6 +4,12 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+- New `scitex_sdk.grades`: one rule for which AI may receive a project's
+  material (`public` < `internal` < `confidential`), for hosts and apps alike.
+  Rules in `.scitex/grades.yaml`, a source's own record (only ever stricter),
+  places an app declares (`build_plugin(..., places=[Place("data/surveys",
+  "confidential")])`), links by both ends, and folders by everything they hold.
+  PyYAML is now a core dependency.
 - `ApiField` takes an optional `label`, the field's short name for people. It
   is the property's `title` in the JSON Schema (MCP tools and OpenAPI) and part
   of the catalogue's parameter rows, so a host can show it beside a value.
