@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from ._text import comment, markup
+
 
 def _package_json(name, label):
     from scitex_sdk import get_frontend_package_dir
@@ -102,6 +104,7 @@ ReactDOM.createRoot(rootEl).render(
 
 
 def _app_tsx(name, label, icon):
+    label, icon = markup(label), markup(icon)
     return f"""import React from "react";
 import {{ useAppStore }} from "./store/useAppStore";
 
@@ -161,7 +164,7 @@ interface AppState {{
 }}
 
 /**
- * Global state store for {label}.
+ * Global state store for {comment(label)}.
  *
  * Replace this template with your actual application state.
  */
