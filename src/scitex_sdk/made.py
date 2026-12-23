@@ -33,8 +33,9 @@ class Made:
     """A folder or file the app made, relative to the project.
 
     ``path``: a ``*`` stands for exactly one name (``.scitex/lab/runs/*``: every
-    run, each on its own). Never ``.git`` or something in it, never the whole
-    project or all of ``.scitex``.
+    run, each on its own), and as in a shell not for a name that begins with a
+    dot: those are locks and unfinished work, and they stay. Never ``.git`` or
+    something in it, never the whole project or all of ``.scitex``.
 
     ``label`` is its name for people. A host shows it through the translations
     of the app, so write it as the app's catalogue has it.
