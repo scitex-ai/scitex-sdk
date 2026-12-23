@@ -33,6 +33,28 @@ template or doc restates a method, path, scope or example.
 5. Optional: `actions[].operation` in the app manifest for operations of
    another package that the page uses (e.g. `hub.projects.create`).
 
+## What the app makes in a project
+
+Declare it beside the operations, so that a host can offer "start over, keep my
+sources" (`scitex_sdk.made`):
+
+```python
+from scitex_sdk.made import Made
+
+PLUGIN = build_plugin("lab", "Lab API", "1", OPERATIONS, made=[
+    Made(".scitex/lab/articles", "Articles", edited=True),
+    Made(".scitex/lab/runs/*", "Runs", keep=only_copy_of_a_form),
+    Made(".scitex/lab/published", "Published articles", published=True),
+])
+```
+
+- Only what is declared goes. Never declare what a person brought in.
+- `*` is exactly one name. Refused: `**`, `..`, absolute paths, `.git`, all of `.scitex`.
+- `edited=True`: people correct things there by hand; the host says that these go too.
+- `published=True`: the host leaves it unless the user picks it.
+- `keep(project_root, path)` returns why this one has to stay, or `None`. If it raises, it stays.
+- `label` is a text for people; put its translation into the app's own catalogue.
+
 ## Dispatcher checklist (a host)
 
 1. Build the catalogue from every admitted plugin:
