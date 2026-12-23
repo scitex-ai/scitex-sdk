@@ -247,3 +247,26 @@ def test_eight_steps_can_all_be_named(four):
     found = four.use_levels(every)
     # Assert
     assert [level.level for level in found] == [1, 2, 3, 4, 5, 6, 7, 8]
+
+
+@pytest.mark.parametrize(
+    "step, grade", [(1, "public"), (3, "public"), (4, "internal"), (5, "internal"), (7, "internal"), (8, "confidential")]
+)
+def test_a_threshold_given_as_a_number_never_opens_more_than_it_says(three, step, grade):
+    # Arrange
+    find = three.level_at
+    # Act
+    found = find(step)
+    # Assert
+    assert found == grade
+
+
+@pytest.mark.parametrize("step", [0, 9, -1, True, "4", 4.0, None])
+def test_a_number_off_the_scale_is_refused(three, step):
+    # Arrange
+    find = three.level_at
+    # Act
+    with pytest.raises(ValueError) as refused:
+        find(step)
+    # Assert
+    assert "from 1 to 8" in str(refused.value)

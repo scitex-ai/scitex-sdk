@@ -89,6 +89,7 @@ __all__ = [
     "grade_of",
     "grade_under",
     "highest",
+    "level_at",
     "level_name",
     "levels",
     "lowest",
@@ -242,6 +243,18 @@ def unmarked() -> str:
 def highest() -> str:
     """The level of whatever cannot be read or is not known."""
     return _scale.ids[-1]
+
+
+def level_at(step: int) -> str:
+    """The id of the highest level of this host that is not above *step*.
+
+    For a threshold that travels between hosts as a number, for example in an
+    agent's definition: 5 is ``internal`` where the host names 1, 4 and 8.
+    Never more than the number allows.
+    """
+    if type(step) is not int or step not in SCALE:
+        raise ValueError(f"{step!r} is not a step from {SCALE[0]} to {SCALE[-1]}")
+    return [level.id for level in _scale.levels if level.level <= step][-1]
 
 
 def level_name(grade: str, language: str | None = None) -> str:
