@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.33] - 2026-12-23
+
 ### Added
 
 - An app declares what it makes in a project (`scitex_sdk.made.Made`,
