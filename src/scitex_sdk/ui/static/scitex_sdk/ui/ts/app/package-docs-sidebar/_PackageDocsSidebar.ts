@@ -11,6 +11,7 @@
  */
 
 import { BaseComponent } from "../../_base/BaseComponent";
+import { escapeHtml } from "../../utils/escape-html";
 import type { PackageInfo, PackageDocsSidebarConfig } from "./types";
 
 const CLS = "stx-app-pkg-sidebar";
@@ -69,7 +70,7 @@ export class PackageDocsSidebar extends BaseComponent<PackageDocsSidebarConfig> 
     } catch (err) {
       this.container.innerHTML =
         `<div class="${CLS}__error">` +
-        `<i class="fas fa-exclamation-triangle"></i> ${err instanceof Error ? err.message : "Failed to load packages"}` +
+        `<i class="fas fa-exclamation-triangle"></i> ${err instanceof Error ? escapeHtml(err.message) : "Failed to load packages"}` +
         `</div>`;
     }
   }
