@@ -4,6 +4,12 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `grades.use_levels()` refuses an id that a host's API could not carry as a value
+  (`staff-only`; write `staff_only`) and one made of digits only, which would be
+  taken for a step. A host heard of the first only when its API was built.
+
 ## [0.5.32] - 2026-12-23
 
 ### Added
