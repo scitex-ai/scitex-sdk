@@ -114,3 +114,12 @@ choice is never forced on system dialogs.
   and your key in Android Studio.
 - **Store review.** Apple can refuse an app that is only a web page (guideline
   4.2). Push, sharing or another native part helps.
+
+## Passkeys inside the app
+
+A page in the shell can use passkeys only when the app and the domain name each
+other: on iOS the Associated Domains entitlement (`webcredentials:<host>`) and
+`/.well-known/apple-app-site-association` on the host; on Android
+`/.well-known/assetlinks.json` and WebAuthn switched on in the WebView. Both
+need the app's signing identity, so they come with the store accounts. Until
+then people sign in inside the app with name and password.
