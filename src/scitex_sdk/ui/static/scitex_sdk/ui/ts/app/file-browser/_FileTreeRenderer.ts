@@ -8,6 +8,7 @@
 import type { FileNode, FileBrowserConfig } from "./types";
 import { getFileIconDef } from "./_file-icons";
 import { createGitStatusBadge } from "./_git-status";
+import { escapeHtml } from "../../utils/escape-html";
 
 const CLS = "stx-app-file-browser";
 
@@ -21,7 +22,7 @@ export function renderLoading(container: HTMLElement): void {
 export function renderError(container: HTMLElement, message: string): void {
   container.innerHTML =
     `<div class="${CLS}__error">` +
-    `<i class="fas fa-exclamation-triangle"></i> ${message}` +
+    `<i class="fas fa-exclamation-triangle"></i> ${escapeHtml(message)}` +
     `</div>`;
 }
 

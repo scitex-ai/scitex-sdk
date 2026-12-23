@@ -1,6 +1,10 @@
 """Focused workflow for an agent working on a generated custom app."""
 
+from ._text import one_line
+
+
 def _agents_md(name, label, icon, description, frontend_type="html") -> str:
+    label = one_line(label)
     return f"""# {label} development
 
 Application: `{name}`. Purpose: {description or label}.

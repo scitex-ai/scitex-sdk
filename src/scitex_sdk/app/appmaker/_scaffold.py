@@ -22,6 +22,7 @@ from ._scaffold_html import (
     _views_py,
 )
 from ._scaffold_react import build_react_files
+from ._text import class_prefix, clean, docstring, literal, module_name, one_line
 
 log = slogging.getLogger(__name__)
 
@@ -66,24 +67,18 @@ def init_app(
     list[str]
         Relative paths of created files.
     """
+    files = app_files(
+        name,
+        label=label,
+        icon=icon,
+        description=description,
+        manifest=manifest,
+        license_id=license_id,
+        frontend_type=frontend_type,
+    )
     target = Path(target_dir)
     if not target.exists():
         target.mkdir(parents=True, exist_ok=True)
-
-    if not label:
-        label = name.replace("_", " ").title().removesuffix(" App")
-
-    class_name = label.replace(" ", "") + "App"
-    files = _build_all_files(
-        name,
-        label,
-        class_name,
-        icon,
-        description,
-        manifest,
-        license_id,
-        frontend_type=frontend_type,
-    )
 
     created = []
     for relpath, content in files.items():
@@ -98,6 +93,40 @@ def init_app(
 
     log.info("Scaffolded %d/%d files in %s", len(created), len(files), target)
     return created
+
+
+def app_files(
+    name: str,
+    *,
+    label: str = "",
+    icon: str = "fas fa-puzzle-piece",
+    description: str = "",
+    manifest: Optional[dict] = None,
+    license_id: str = "AGPL-3.0",
+    frontend_type: str = "html",
+) -> dict[str, str]:
+    """The files of a new app, ``{relative path: text}``; nothing is written.
+
+    The parameters are those of :func:`init_app`. ``name`` becomes file names
+    and is refused (``ValueError``) with anything but letters, digits, ``_``
+    and ``-``; the texts may hold anything.
+    """
+    module_name(name)
+    label, icon, description, license_id = map(
+        clean, (label, icon, description, license_id)
+    )
+    if not label.strip():
+        label = name.replace("_", " ").title().removesuffix(" App")
+    return _build_all_files(
+        name,
+        label,
+        class_prefix(label) + "App",
+        icon,
+        description,
+        manifest,
+        license_id,
+        frontend_type=frontend_type,
+    )
 
 
 def _build_all_files(
@@ -202,7 +231,7 @@ def _build_all_files(
     # Python-package files (nested under <name>/)
     # -----------------------------------------------------------------
 
-    files[f"{name}/__init__.py"] = f'"""SciTeX Cloud App: {label}."""\n'
+    files[f"{name}/__init__.py"] = docstring(f"SciTeX Cloud App: {label}.") + "\n"
     files[f"{name}/apps.py"] = _apps_py(name, label, class_name)
     files[f"{name}/views.py"] = _views_py(name, label, description)
     files[f"{name}/urls.py"] = _urls_py(name)
@@ -236,7 +265,7 @@ def _build_all_files(
 def _cli_py(name, label):
     """Generate _cli.py — standalone GUI launcher."""
     slug = name.replace("_", "-")
-    return f'''"""CLI for {label} — standalone GUI launcher."""
+    return f'''{docstring(f"CLI for {label} — standalone GUI launcher.")}
 
 import click
 
@@ -244,7 +273,7 @@ import click
 @click.group(invoke_without_command=True)
 @click.pass_context
 def main(ctx):
-    """{label} — SciTeX Cloud App."""
+    {docstring(f"{label} — SciTeX Cloud App.")}
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
 
@@ -300,7 +329,7 @@ def _pyproject_toml(name, label, description, license_id):
     install time.
     """
     slug = name.replace("_", "-")
-    desc = description or f"{label} — a SciTeX Hub app."
+    desc = one_line(description or f"{label} — a SciTeX Hub app.")
     return f"""[build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -308,9 +337,9 @@ build-backend = "hatchling.build"
 [project]
 name = "{slug}"
 version = "0.1.0"
-description = "{desc}"
+description = {literal(desc)}
 requires-python = ">=3.10"
-license = "{license_id}"
+license = {literal(license_id)}
 
 [project.scripts]
 {slug} = "{name}._cli:main"
@@ -320,7 +349,7 @@ scitex = ["scitex-sdk[gui]>=0.3.0"]
 dev = ["pytest>=7.0.0"]
 
 [project.entry-points."scitex.apps"]
-{name} = "{name}.apps:{label.replace(' ', '')}AppConfig"
+{name} = "{name}.apps:{class_prefix(label)}AppConfig"
 
 [tool.hatch.build.targets.wheel]
 packages = ["{name}"]

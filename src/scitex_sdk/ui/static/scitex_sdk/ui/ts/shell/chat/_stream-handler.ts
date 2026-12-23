@@ -16,6 +16,7 @@ import {
   highlightCodeBlocks,
   fixExternalLinks,
 } from "./_markdown-render";
+import { escapeHtml } from "../../utils/escape-html";
 
 const RENDER_DEBOUNCE_MS = 150;
 
@@ -141,8 +142,8 @@ export async function processStream(
                     ? "fa-arrow-right"
                     : "fa-trash";
             const parts = op.path.split("/");
-            const fname = parts.pop() || op.path;
-            const dir = parts.length > 0 ? parts.join("/") + "/" : "";
+            const fname = escapeHtml(parts.pop() || op.path);
+            const dir = parts.length > 0 ? escapeHtml(parts.join("/") + "/") : "";
             badge.innerHTML = dir
               ? `<i class="fas ${icon}"></i> <span class="stx-shell-ai-file-op-dir">${dir}</span>${fname}`
               : `<i class="fas ${icon}"></i> ${fname}`;

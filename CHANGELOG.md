@@ -4,6 +4,45 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.34] - 2026-12-23
+
+### Added
+
+- `scitex_sdk.files_below` reads, writes, appends to and removes a file below a
+  folder, reached name by name without following a link (`read_below`,
+  `write_below`, `append_below`, `exists_below`, `remove_below`,
+  `make_folder_below`, `open_file_below`, `open_folder_below`). A write is one
+  step: a reader sees the old file or the new one. POSIX systems only.
+- `scitex_sdk.host.is_hosted()`: whether a host's users are served, or one
+  developer on their own machine (`SCITEX_APP_MODE = "standalone"`, which the
+  launcher sets). Without a mode it is a host.
+
+### Changed
+
+- In a host the app builder works inside a project of the signed-in user. A new
+  app is a new folder of the picked project, named after the app; validating,
+  publishing and dev-installing take a folder of the project (`app_dir`) and an
+  optional `project`. Apps are sent to the host's own address, which the host
+  names with `SCITEX_HOST_URL`, with the token the user typed; without that
+  setting the page offers no publishing. `target_dir`, `overwrite` and
+  `server_url` are for local use, where nothing changes. An own Django project
+  that mounts the builder for one developer sets `SCITEX_APP_MODE = "standalone"`.
+- The app builder reads a body only when it is sent as `application/json`.
+- A saved chat session belongs to the user who made it, and the session views
+  answer for that user's sessions only. In a host they need a signed-in user, and
+  a change made with a browser session needs its CSRF token. **Hosts that install
+  `scitex_sdk.app._chat` run `migrate scitex_app`** (`0002_chatsession_owner`, one
+  text column). Older sessions have no owner: a single-user process goes on
+  showing them, a host does not.
+
+### Fixed
+
+- The name, description and icon of a new app may hold any characters: every
+  generated Python, TOML, HTML and TypeScript file keeps them and stays valid. The name
+  of its module is letters, digits, `_` and `-`.
+- File names, tool names and messages are shown as text in the chat, its settings,
+  the file trees, the context menus, the package list and the element inspector.
+
 ## [0.5.33] - 2026-12-23
 
 ### Added

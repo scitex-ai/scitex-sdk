@@ -9,6 +9,7 @@
 import type { LabelPosition, OccupiedPosition } from "./types";
 import type { DebugInfoCollector } from "./_debug-info-collector";
 import type { NotificationManager } from "./_notification-manager";
+import { escapeHtml } from "../escape-html";
 
 export class LabelRenderer {
   private debugCollector: DebugInfoCollector;
@@ -148,17 +149,17 @@ export class LabelRenderer {
     const id = element.id;
     const classes = element.className;
 
-    let labelText = `<span class="element-inspector-label-tag">${tag}</span>`;
+    let labelText = `<span class="element-inspector-label-tag">${escapeHtml(tag)}</span>`;
 
     if (id) {
-      labelText += ` <span class="element-inspector-label-id">#${id}</span>`;
+      labelText += ` <span class="element-inspector-label-id">#${escapeHtml(id)}</span>`;
     }
 
     if (classes && typeof classes === "string") {
       const classList = classes.split(/\s+/).filter((c) => c.length > 0);
       if (classList.length > 0) {
         const classPreview = classList.slice(0, 2).join(".");
-        labelText += ` <span class="element-inspector-label-class">.${classPreview}</span>`;
+        labelText += ` <span class="element-inspector-label-class">.${escapeHtml(classPreview)}</span>`;
         if (classList.length > 2) {
           labelText += `<span class="element-inspector-label-class">+${classList.length - 2}</span>`;
         }
