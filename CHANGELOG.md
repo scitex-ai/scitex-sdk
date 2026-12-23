@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.32] - 2026-12-23
+
 ### Added
 
 - An operation says which language model it used and how many tokens
