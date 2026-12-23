@@ -1,0 +1,6 @@
+"offline.title" = "No connection";
+"offline.message" = "The page could not be opened. Check the internet connection and try again.";
+"offline.retry" = "Try again";
+"download.failed" = "The file could not be downloaded.";
+"ok" = "OK";
+"cancel" = "Cancel";

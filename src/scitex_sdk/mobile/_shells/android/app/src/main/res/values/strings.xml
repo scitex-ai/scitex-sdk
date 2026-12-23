@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_title">No connection</string>
+    <string name="offline_message">The page could not be opened. Check the internet connection and try again.</string>
+    <string name="offline_retry">Try again</string>
+    <string name="download_started">Downloading…</string>
+    <string name="download_done">Saved in Downloads</string>
+    <string name="download_failed">The file could not be downloaded.</string>
+</resources>

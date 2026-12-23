@@ -4,6 +4,32 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.32] - 2026-12-23
+
+### Added
+
+- An operation says which language model it used and how many tokens
+  (`scitex_sdk.app.api_tier.note_use`). The meter event of every call now names
+  the project and the models used (`project`, `model_use`). Both are
+  information only; no limit or price follows from them.
+- `scitex_sdk.app.api_metrics`: `FileMeter` writes one JSON line per call, for an
+  app that runs without a metering host; `month_summary` adds a month up per
+  operation. A model without a price makes the cost unknown, never a guess.
+- Confidentiality is one scale from 1 to 8, the same on every host, and step 1 may
+  go to anyone (`scitex_sdk.grades`). An AI's clearance is its threshold on it. A
+  host names the steps it uses with `use_levels()`, in its own words and languages;
+  without that there are `public` (1), `internal` (4) and `confidential` (8) as
+  before. `lowest()`, `unmarked()`, `highest()`, `levels()`, `level_name()` and
+  `level_at()` say what is in force. A level the host does not know opens nothing.
+
+### Changed
+
+- `grades.rank()` gives the step (1, 4, 8) instead of the position (0, 1, 2), and a
+  refusal names the levels in the reader's words (「機密」, not `confidential`).
+- `from scitex_sdk.grades import GRADES` keeps the levels of that moment; call
+  `levels()` instead. `GRADES`, `DEFAULT_GRADE` and `FAIL_CLOSED_GRADE` are no longer
+  part of `import *`.
+
 ## [0.5.31] - 2026-12-23
 
 ### Added
@@ -14,6 +40,8 @@ All notable changes to `scitex-sdk`.
   hold what an AI says against what it was given.
 - The app shell says under the chat input that an AI's answer may contain errors
   and that the source of important numbers should be checked.
+- `scitex-sdk mobile create` writes ready-to-build iPhone and Android projects
+  around an app's web address; an app can change them with files in `_mobile`.
 
 ### Fixed
 
@@ -226,7 +254,6 @@ All notable changes to `scitex-sdk`.
   query options. Each app continues to provide its translation catalogs.
 - Follow the operating system's light or dark appearance in standalone shells.
 - Limit keyboard zoom shortcuts to the active zoomable pane.
-
 
 ## [0.5.13] - 2026-12-08
 

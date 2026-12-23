@@ -101,6 +101,12 @@ guessed mobile state at render time. Read it via `ScitexAppConfig.mobile_layout`
 (`None` / `False` / `True`). See the mobile-layout card for the SDK pane
 helpers, which land after scitex-ui extracts the real primitives from a pilot.
 
+## Phone apps (optional)
+
+`mobile` holds what `scitex-sdk mobile create` needs: `url`, `app_id`, and
+optionally `name`, `accent_color` and `permissions`. Unknown keys and bad values
+fail validation. See [MOBILE_SHELLS.md](../../../_docs/MOBILE_SHELLS.md).
+
 ## Privilege types and valid scopes
 
 | `type`       | Valid `scope` values            |

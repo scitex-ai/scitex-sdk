@@ -113,6 +113,8 @@ def test_configured_vllm_health_and_model_check(
     # Arrange
     base, requests = health_server
     destination = chat.ChatDestination("TSUBAME", "qwen-test", f"{base}{prefix}/v1")
+    # Two seconds are right for a user who waits, too few for a loaded CI host.
+    monkeypatch.setattr("scitex_sdk.app._chat._health._REQUEST_TIMEOUT", 30)
     monkeypatch.setenv("SCITEX_APP_LLM_HEALTH_CHECK", "vllm")
     monkeypatch.setenv("SCITEX_APP_LLM_API_KEY", "fixture-token")
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated-token")

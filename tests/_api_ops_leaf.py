@@ -3,6 +3,7 @@
 from scitex_sdk.app.api_exec import ApiJob, ApiPage, ApiProblem
 from scitex_sdk.app.api_ops import ApiOperation, build_plugin
 from scitex_sdk.app.api_plugin import ApiField, ApiSchema
+from scitex_sdk.app.api_tier import note_use
 
 ITEMS = [{"id": f"n{i}", "title": f"Note {i}"} for i in range(5)]
 CALLS = []
@@ -58,6 +59,7 @@ def get_note(call):
 
 def create_note(call):
     CALLS.append(("create", call.project.id, call.params["title"]))
+    note_use(model="small", input_tokens=12, output_tokens=3)
     return {"id": "n9", "title": call.params["title"], "project": call.project.id}
 
 
