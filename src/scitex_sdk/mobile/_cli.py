@@ -50,6 +50,13 @@ def mobile() -> None:
     help=f"Let pages ask for {', '.join(PERMISSIONS)}; the user sees the reason.",
 )
 @click.option("--dry-run", is_flag=True, help="Check everything and write nothing.")
+@click.option(
+    "-y",
+    "--yes",
+    is_flag=True,
+    expose_value=False,
+    help="Accepted for scripts. This command never asks, and never writes into a folder with files.",
+)
 @click.option("--json", "as_json", is_flag=True, help="Emit JSON.")
 @click.pass_context
 def mobile_create(

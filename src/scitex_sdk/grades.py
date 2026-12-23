@@ -120,6 +120,10 @@ MAX_RECORD_ENTRIES = 20_000
 SCALE = range(1, 9)
 
 
+#: An id is a value of a host's API as well (rule API-F001, ``app.api_rules``).
+_LEVEL_ID = re.compile(r"[a-z0-9]+(_[a-z0-9]+)*")
+
+
 class LevelsError(ValueError):
     """The host's definition of its levels is not usable."""
 
@@ -169,8 +173,12 @@ def _scale_from(definition, unmarked: str | None) -> _Scale:
         if not isinstance(raw, Mapping) or set(raw) != {"id", "level", "names"}:
             raise LevelsError(f"level {number}: needs exactly 'id', 'level' and 'names'")
         level, step, names = raw["id"], raw["level"], raw["names"]
-        if not isinstance(level, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", level):
-            raise LevelsError(f"level {number}: id {level!r} is not lower-case letters, digits, - or _")
+        if not isinstance(level, str) or not _LEVEL_ID.fullmatch(level):
+            raise LevelsError(
+                f"level {number}: id {level!r} is not lower-case letters and digits, joined by single _"
+            )
+        if level.replace("_", "").isdigit():
+            raise LevelsError(f"level {number}: id {level!r} would be taken for a step; it needs a letter")
         if type(step) is not int or step not in SCALE:
             raise LevelsError(f"level {number} ({level}): {step!r} is not a step from {SCALE[0]} to {SCALE[-1]}")
         if found and step <= found[-1].level:
@@ -211,6 +219,8 @@ def use_levels(definition=None, *, unmarked: str | None = None) -> tuple[Level, 
     out, and never the lowest. ``None`` for *definition*: the three of old.
     Every process of a host has to make the same call.
 
+    An id is lower-case letters and digits, joined by single ``_``, with at least
+    one letter: APIs carry it as a value, and a threshold may also be a number.
     Keep an id once it is in use, and change only its names: a project's grades
     file with an id the host no longer has closes the whole project, and a record
     with one counts as the highest.

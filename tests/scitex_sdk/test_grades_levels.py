@@ -106,6 +106,10 @@ def test_a_definition_may_come_from_json(four):
         ([{"id": "open", "level": 1, "names": {"en": " "}}, FOUR[1]], None, "needs a name"),
         ([{"id": "Open!", "level": 1, "names": {"en": "Open"}}, FOUR[1]], None, "lower-case"),
         ([{"id": 1, "level": 1, "names": {"en": "Open"}}, FOUR[1]], None, "lower-case"),
+        ([FOUR[0], {**FOUR[1], "id": "staff-only"}], None, "joined by single _"),
+        ([FOUR[0], {**FOUR[1], "id": "staff_"}], None, "joined by single _"),
+        ([FOUR[0], {**FOUR[1], "id": "3"}], None, "taken for a step"),
+        ([FOUR[0], {**FOUR[1], "id": "1_2"}], None, "taken for a step"),
         (FOUR, "secret", "not one of"),
         (FOUR, "open", "any AI may receive"),
         (None, "staff", "needs the levels"),
@@ -119,6 +123,23 @@ def test_a_bad_definition_is_refused(three, definition, unmarked, reason):
         call(definition, unmarked=unmarked)
     # Assert
     assert reason in str(refused.value)
+
+
+@pytest.mark.parametrize("name", ["staff", "staff_only", "l3", "3rd", "staff-only", "a__b", "_a", "a_", "Staff"])
+def test_an_id_is_taken_exactly_when_an_api_may_carry_it(three, name):
+    # Arrange
+    from scitex_sdk.app.api_plugin import ApiField
+    from scitex_sdk.app.api_rules import _field_violations
+
+    refused_by_api = bool(list(_field_violations([ApiField("grade", enum=(name,))], "body")))
+    # Act
+    try:
+        three.use_levels([FOUR[0], {**FOUR[1], "id": name}])
+        refused = False
+    except LevelsError:
+        refused = True
+    # Assert
+    assert refused is refused_by_api
 
 
 def test_a_refused_definition_changes_nothing(four):

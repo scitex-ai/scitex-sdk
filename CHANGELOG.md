@@ -4,6 +4,25 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.33] - 2026-12-23
+
+### Added
+
+- An app declares what it makes in a project (`scitex_sdk.made.Made`,
+  `build_plugin(..., made=[...])`), so that a host can offer to start over and
+  keep the user's sources. A host takes only what is declared; `edited`,
+  `published` and `keep` say what to tell the user, what to leave unless picked,
+  and what has to stay. An app without `made` works as before. A host that reads
+  the installed declaration (`scitex_api.json`) of an app with `made` needs this
+  version too.
+
+### Fixed
+
+- `scitex-sdk mobile create` takes `--yes`/`-y`, as every command that writes does.
+- `grades.use_levels()` refuses an id that a host's API could not carry as a value
+  (`staff-only`; write `staff_only`) and one made of digits only, which would be
+  taken for a step. A host heard of the first only when its API was built.
+
 ## [0.5.32] - 2026-12-23
 
 ### Added

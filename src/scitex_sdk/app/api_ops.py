@@ -32,6 +32,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ..grades import Place
+from ..made import Made
 from .api_plugin import (
     ApiError,
     ApiField,
@@ -290,6 +291,7 @@ def build_plugin(
     oauth_base: str = DEFAULT_OAUTH_BASE,
     contract: str = CONTRACT_MAJOR,
     places: Sequence[Place] = (),
+    made: Sequence[Made] = (),
 ) -> ApiPlugin:
     """The :class:`ApiPlugin` of ``operations`` (all of one ``package``).
 
@@ -299,6 +301,7 @@ def build_plugin(
     follows (API-D003); this SDK refuses one it does not support. ``places``
     are the project folders the app grades by where they lie
     (:class:`scitex_sdk.grades.Place`); a host checks them for every package.
+    ``made`` is what the app makes in a project (:class:`scitex_sdk.made.Made`).
     """
     _name(package, "package")
     if package in RESERVED_PACKAGES:
@@ -335,6 +338,7 @@ def build_plugin(
         routes=tuple(op.route() for op in operations),
         contract=contract,
         places=tuple(places),
+        made=tuple(made),
         # An all-public plugin declares no scope, so it has no OAuth scheme.
         oauth=(
             OAuthProvider(
