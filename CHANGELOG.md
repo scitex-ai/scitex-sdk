@@ -4,6 +4,23 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Added
+
+- Confidentiality is one scale from 1 to 8, the same on every host, and step 1 may
+  go to anyone (`scitex_sdk.grades`). An AI's clearance is its threshold on it. A
+  host names the steps it uses with `use_levels()`, in its own words and languages;
+  without that there are `public` (1), `internal` (4) and `confidential` (8) as
+  before. `lowest()`, `unmarked()`, `highest()`, `levels()`, `level_name()` and
+  `level_at()` say what is in force. A level the host does not know opens nothing.
+
+### Changed
+
+- `grades.rank()` gives the step (1, 4, 8) instead of the position (0, 1, 2), and a
+  refusal names the levels in the reader's words (「機密」, not `confidential`).
+- `from scitex_sdk.grades import GRADES` keeps the levels of that moment; call
+  `levels()` instead. `GRADES`, `DEFAULT_GRADE` and `FAIL_CLOSED_GRADE` are no longer
+  part of `import *`.
+
 ## [0.5.31] - 2026-12-23
 
 ### Added
