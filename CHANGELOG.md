@@ -12,6 +12,8 @@ All notable changes to `scitex-sdk`.
   hold what an AI says against what it was given.
 - The app shell says under the chat input that an AI's answer may contain errors
   and that the source of important numbers should be checked.
+- `scitex-sdk mobile create` writes ready-to-build iPhone and Android projects
+  around an app's web address; an app can change them with files in `_mobile`.
 
 ### Fixed
 
