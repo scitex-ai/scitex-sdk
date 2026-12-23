@@ -211,6 +211,10 @@ def use_levels(definition=None, *, unmarked: str | None = None) -> tuple[Level, 
     out, and never the lowest. ``None`` for *definition*: the three of old.
     Every process of a host has to make the same call.
 
+    Keep an id once it is in use, and change only its names: a project's grades
+    file with an id the host no longer has closes the whole project, and a record
+    with one counts as the highest.
+
     Raises:
         LevelsError: the definition is not usable. Nothing has changed then, and
             a host should not start: the levels in force are not the ones it wants.
@@ -348,13 +352,24 @@ class Place:
     grade: str
 
     def __post_init__(self):
-        # An app is written before it meets its host: the three of old always
-        # count as known, and where the host has no such level it is the highest.
+        # An app is written before it meets its host, so the three of old are always known.
         if self.grade not in _THREE.ids:
             rank(self.grade)
         parts = PurePosixPath(self.path).parts
         if not self.path.strip("/") or ".." in parts or any(c in self.path for c in "*?["):
             raise ValueError(f"place {self.path!r} is not a plain path inside the project")
+
+    @property
+    def counts_as(self) -> str:
+        """The place's grade on this host.
+
+        Where the host has no level of that name, the three of old are known by
+        their step: the host's lowest level that is not below it.
+        """
+        if self.grade in _scale.ids or self.grade not in _THREE.ids:
+            return _of_material(self.grade)
+        step = next(level.level for level in _THREE.levels if level.id == self.grade)
+        return next((level.id for level in _scale.levels if level.level >= step), highest())
 
     @cached_property
     def folder(self) -> str:
@@ -475,10 +490,10 @@ def grade_under(rules, relative: str, *, folder: bool = False, places=()) -> str
     grade = _of_material(decided.grade) if decided else unmarked()
     here = [place for place in places if place.holds_key(relative)]
     if here and decided is None:
-        grade = strictest(*(place.grade for place in here))
+        grade = strictest(*(place.counts_as for place in here))
     elif here:
         grade = strictest(
-            grade, *(place.grade for place in here if not place.named_by(decided))
+            grade, *(place.counts_as for place in here if not place.named_by(decided))
         )
     if folder:
         inside = [rule.grade for rule in rules if rule.lies_inside(relative)]

@@ -153,14 +153,25 @@ def test_an_unknown_level_opens_nothing(four, clearance, grade, allowed):
     assert answer is allowed
 
 
-@pytest.mark.parametrize("declared", ["public", "internal", "confidential"])
-def test_an_apps_place_with_a_level_the_host_lacks_is_the_highest(four, project, declared):
+@pytest.mark.parametrize(
+    "declared, found", [("public", "open"), ("internal", "staff"), ("confidential", "board"), ("members", "members")]
+)
+def test_an_apps_place_is_known_by_its_step_where_the_host_has_other_names(four, project, declared, found):
     # Arrange
     place = Place("answers", declared)
     # Act
-    found = four.grade_of(project, "answers/a.csv", places=[place])
+    grade = four.grade_of(project, "answers/a.csv", places=[place])
     # Assert
-    assert found == "board"
+    assert grade == found
+
+
+def test_a_place_above_every_level_of_the_host_is_the_highest(three, project):
+    # Arrange
+    three.use_levels([{"id": "open", "level": 1, "names": {"en": "Open"}}, {"id": "staff", "level": 3, "names": {"en": "Staff"}}])
+    # Act
+    grade = three.grade_of(project, "answers/a.csv", places=[Place("answers", "confidential")])
+    # Assert
+    assert grade == "staff"
 
 
 def test_unmarked_material_has_the_unmarked_level(four, project):
