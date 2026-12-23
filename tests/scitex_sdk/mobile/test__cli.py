@@ -94,3 +94,21 @@ def test_permission_without_reason_fails(create):
     result = create(*FLAGS, "--permission", "camera")
     # Assert
     assert "needs a reason" in result.output
+
+
+@pytest.mark.parametrize("flag", ["-y", "--yes"])
+def test_create_takes_yes(create, flag):
+    # Arrange
+    # Act
+    result = create(*FLAGS, flag)
+    # Assert
+    assert result.exit_code == 0
+
+
+def test_yes_does_not_write_into_a_folder_with_files(create):
+    # Arrange
+    create(*FLAGS)
+    # Act
+    result = create(*FLAGS, "--yes")
+    # Assert
+    assert result.exit_code != 0
