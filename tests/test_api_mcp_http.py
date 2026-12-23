@@ -325,6 +325,30 @@ def test_every_call_is_metered_as_mcp(mcp_host):
     ]
 
 
+def test_the_meter_is_told_the_project_and_the_model_an_operation_used(mcp_host):
+    # Arrange
+    url = f"{mcp_host}/api/v1/mcp-explicit"
+    # Act
+    _call(url, "project-token", "notes_notes_create", {"title": "T"})
+    # Assert
+    assert [(e["project"], e["model_use"]) for e in host.METERED] == [
+        (
+            "alice/notes",
+            [{"model": "small", "input_tokens": 12, "output_tokens": 3}],
+        )
+    ]
+
+
+def test_a_refused_project_is_not_named_as_the_project_of_the_call(mcp_host):
+    # Arrange
+    url = f"{mcp_host}/api/v1/mcp-explicit"
+    arguments = {"title": "T", "project": "bob/other"}
+    # Act
+    _call(url, "project-token", "notes_notes_create", arguments)
+    # Assert
+    assert [e["project"] for e in host.METERED] == [None]
+
+
 def test_the_host_rate_limiter_refuses_a_call(mcp_host):
     # Arrange
     url = f"{mcp_host}/api/v1/mcp"

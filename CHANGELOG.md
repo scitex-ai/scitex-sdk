@@ -6,6 +6,13 @@ All notable changes to `scitex-sdk`.
 
 ### Added
 
+- An operation says which language model it used and how many tokens
+  (`scitex_sdk.app.api_tier.note_use`). The meter event of every call now names
+  the project and the models used (`project`, `model_use`). Both are
+  information only; no limit or price follows from them.
+- `scitex_sdk.app.api_metrics`: `FileMeter` writes one JSON line per call, for an
+  app that runs without a metering host; `month_summary` adds a month up per
+  operation. A model without a price makes the cost unknown, never a guess.
 - Confidentiality is one scale from 1 to 8, the same on every host, and step 1 may
   go to anyone (`scitex_sdk.grades`). An AI's clearance is its threshold on it. A
   host names the steps it uses with `use_levels()`, in its own words and languages;
@@ -245,7 +252,6 @@ All notable changes to `scitex-sdk`.
   query options. Each app continues to provide its translation catalogs.
 - Follow the operating system's light or dark appearance in standalone shells.
 - Limit keyboard zoom shortcuts to the active zoomable pane.
-
 
 ## [0.5.13] - 2026-12-08
 
