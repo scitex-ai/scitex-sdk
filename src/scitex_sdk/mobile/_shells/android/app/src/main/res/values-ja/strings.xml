@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_title">接続できません</string>
+    <string name="offline_message">ページを開けませんでした。インターネット接続を確認して、もう一度お試しください。</string>
+    <string name="offline_retry">もう一度試す</string>
+    <string name="download_started">ダウンロード中…</string>
+    <string name="download_done">「ダウンロード」に保存しました</string>
+    <string name="download_failed">ファイルをダウンロードできませんでした。</string>
+</resources>

@@ -39,6 +39,7 @@
 scitex-sdk app init my_app --name my_app --yes   # scaffold an app tree into ./my_app
 scitex-sdk app validate my_app/my_app            # list what is still missing before submission
 scitex-sdk gui open                              # open the SDK wizard in the browser
+scitex-sdk mobile create ./phone --app-dir src/my_app   # iPhone and Android projects around its web address
 ```
 
 ```python

@@ -243,3 +243,6 @@ msgstr "vLLMの稼働確認にはAPIベースの末尾に /v1 が必要です"
 
 msgid "The endpoint returned an invalid model list"
 msgstr "接続先から有効なモデル一覧を取得できませんでした"
+
+msgid "Answers from SciTeX's AI may contain errors. Check the source of important numbers."
+msgstr "SciTeX の AI の回答には誤りが含まれることがあります。大事な数値は根拠を確かめてください。"

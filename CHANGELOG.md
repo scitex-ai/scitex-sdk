@@ -14,6 +14,19 @@ All notable changes to `scitex-sdk`.
   app that runs without a metering host; `month_summary` adds a month up per
   operation. A model without a price makes the cost unknown, never a guess.
 
+## [0.5.31] - 2026-12-23
+
+### Added
+
+- `scitex_sdk.numbers_in_text` reads the numbers of a Japanese or English text
+  (`find_numbers`: 1万4,008台, 38,260百万円, △6.8%, 1.2 million) and says when two
+  are the same value, also when one is rounded (`same_value`), so that a host can
+  hold what an AI says against what it was given.
+- The app shell says under the chat input that an AI's answer may contain errors
+  and that the source of important numbers should be checked.
+- `scitex-sdk mobile create` writes ready-to-build iPhone and Android projects
+  around an app's web address; an app can change them with files in `_mobile`.
+
 ### Fixed
 
 - The app shell no longer loads its icons from cdnjs. Font Awesome 6.5.0 is part
@@ -225,7 +238,6 @@ All notable changes to `scitex-sdk`.
   query options. Each app continues to provide its translation catalogs.
 - Follow the operating system's light or dark appearance in standalone shells.
 - Limit keyboard zoom shortcuts to the active zoomable pane.
-
 
 ## [0.5.13] - 2026-12-08
 
