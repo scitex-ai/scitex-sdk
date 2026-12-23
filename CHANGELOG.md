@@ -4,17 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
-## [0.5.33] - 2026-12-23
-
 ### Added
 
-- An app declares what it makes in a project (`scitex_sdk.made.Made`,
-  `build_plugin(..., made=[...])`), so that a host can offer to start over and
-  keep the user's sources. A host takes only what is declared; `edited`,
-  `published` and `keep` say what to tell the user, what to leave unless picked,
-  and what has to stay. An app without `made` works as before. A host that reads
-  the installed declaration (`scitex_api.json`) of an app with `made` needs this
-  version too.
 - `scitex_sdk.files_below` reads, writes, appends to and removes a file below a
   folder, reached name by name without following a link (`read_below`,
   `write_below`, `append_below`, `exists_below`, `remove_below`,
@@ -49,6 +40,21 @@ All notable changes to `scitex-sdk`.
   of its module is letters, digits, `_` and `-`.
 - File names, tool names and messages are shown as text in the chat, its settings,
   the file trees, the context menus, the package list and the element inspector.
+
+## [0.5.33] - 2026-12-23
+
+### Added
+
+- An app declares what it makes in a project (`scitex_sdk.made.Made`,
+  `build_plugin(..., made=[...])`), so that a host can offer to start over and
+  keep the user's sources. A host takes only what is declared; `edited`,
+  `published` and `keep` say what to tell the user, what to leave unless picked,
+  and what has to stay. An app without `made` works as before. A host that reads
+  the installed declaration (`scitex_api.json`) of an app with `made` needs this
+  version too.
+
+### Fixed
+
 - `scitex-sdk mobile create` takes `--yes`/`-y`, as every command that writes does.
 - `grades.use_levels()` refuses an id that a host's API could not carry as a value
   (`staff-only`; write `staff_only`) and one made of digits only, which would be
