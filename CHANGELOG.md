@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.34] - 2026-12-23
+
 ### Added
 
 - `scitex_sdk.files_below` reads, writes, appends to and removes a file below a
