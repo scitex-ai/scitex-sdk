@@ -232,9 +232,9 @@ def test_chat_message_resolves_from_sdk_canonical_models():
     assert result["chat_message"] == "scitex_sdk.app._chat._models.ChatMessage"
 
 
-def test_migration_loader_sees_shipped_initial():
+def test_migration_loader_sees_the_shipped_migrations():
     # Arrange
     # Act
     result = _run_core_setup()
     # Assert
-    assert result["disk_migration"] == ["0001_initial"] and result["migrations"] == "IN-SYNC"
+    assert result["disk_migration"] == ["0001_initial", "0002_chatsession_owner"] and result["migrations"] == "IN-SYNC"

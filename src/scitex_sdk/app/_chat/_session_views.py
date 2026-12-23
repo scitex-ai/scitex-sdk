@@ -3,7 +3,15 @@
 """Django views for chat session CRUD.
 
 Ported from scitex-cloud's llm_app/views/sessions.py.
-All endpoints are CSRF-exempt for programmatic API use.
+
+A session belongs to the signed-in user who made it, and every view answers
+for that user's sessions only: another user's session is "not found". In a
+host (:func:`scitex_sdk.host.is_hosted`) a request without a user is 401, and
+sessions from before there were owners are shown to nobody. A single-user
+process has no users; its sessions have no owner and it shows those.
+
+The views are CSRF-exempt for programmatic use, and check the token themselves
+when the request comes with a browser session.
 
 EVERY VIEW HERE QUERIES THE ORM, so a host mounting them must configure a
 database. `chat_stream_view` in `_django.py` does not and is safe without
@@ -37,6 +45,8 @@ except ImportError as exc:
         "scitex_sdk.app._chat._session_views needs django: "
         "pip install scitex-sdk[all]"
     ) from exc
+
+from scitex_sdk.host import CapabilityUnavailable, authenticated_user, is_hosted
 
 from ._models import ChatMessage, ChatSession
 
@@ -184,6 +194,36 @@ def _requires_usable_models(view):
     return wrapper
 
 
+def _for_owner(view):
+    """Call ``view(request, owner, ...)`` with the owner of this request."""
+
+    @functools.wraps(view)
+    def wrapper(request, *args, **kwargs):
+        try:
+            user = authenticated_user(request)
+        except CapabilityUnavailable:
+            user = None
+        if not getattr(user, "is_authenticated", False):
+            if is_hosted():
+                return JsonResponse({"error": "Authentication required"}, status=401)
+            return view(request, "", *args, **kwargs)
+        if (
+            settings.SESSION_COOKIE_NAME in request.COOKIES
+            and user is getattr(request, "user", None)
+            and not _csrf_ok(request)
+        ):
+            return JsonResponse({"error": "CSRF verification failed"}, status=403)
+        return view(request, str(user.pk), *args, **kwargs)
+
+    return wrapper
+
+
+def _csrf_ok(request) -> bool:
+    from ..api_serve import _csrf_ok as check  # one check for the whole package
+
+    return check(request)
+
+
 def _session_to_dict(session: ChatSession, include_count: bool = True) -> dict:
     """Serialize a ChatSession to a JSON-friendly dict."""
     d = {
@@ -200,10 +240,11 @@ def _session_to_dict(session: ChatSession, include_count: bool = True) -> dict:
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 @_requires_usable_models
-def session_list_view(request):
+@_for_owner
+def session_list_view(request, owner):
     """List or create chat sessions."""
     if request.method == "GET":
-        qs = ChatSession.objects.all()[:50]
+        qs = ChatSession.objects.filter(owner=owner)[:50]
         sessions = [_session_to_dict(s) for s in qs]
         return JsonResponse({"sessions": sessions})
 
@@ -214,17 +255,18 @@ def session_list_view(request):
         body = {}
 
     title = (body.get("title", "New Chat") or "New Chat").strip()[:255]
-    session = ChatSession.objects.create(title=title)
+    session = ChatSession.objects.create(owner=owner, title=title)
     return JsonResponse(_session_to_dict(session, include_count=False), status=201)
 
 
 @csrf_exempt
 @require_http_methods(["GET", "PATCH", "DELETE"])
 @_requires_usable_models
-def session_detail_view(request, session_id: int):
+@_for_owner
+def session_detail_view(request, owner, session_id: int):
     """Get, update, or delete a specific session."""
     try:
-        session = ChatSession.objects.get(id=session_id)
+        session = ChatSession.objects.get(id=session_id, owner=owner)
     except ChatSession.DoesNotExist:
         return JsonResponse({"error": "Session not found"}, status=404)
 
@@ -253,10 +295,11 @@ def session_detail_view(request, session_id: int):
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 @_requires_usable_models
-def session_messages_view(request, session_id: int):
+@_for_owner
+def session_messages_view(request, owner, session_id: int):
     """Get or add messages for a session."""
     try:
-        session = ChatSession.objects.get(id=session_id)
+        session = ChatSession.objects.get(id=session_id, owner=owner)
     except ChatSession.DoesNotExist:
         return JsonResponse({"error": "Session not found"}, status=404)
 
