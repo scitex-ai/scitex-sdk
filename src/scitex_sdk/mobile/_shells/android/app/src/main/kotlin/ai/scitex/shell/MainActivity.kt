@@ -57,6 +57,7 @@ class MainActivity : Activity() {
         web = findViewById(R.id.web)
         frame = findViewById(R.id.frame)
         offline = findViewById(R.id.offline)
+        paintFrame(getColor(R.color.empty_page))
         findViewById<Button>(R.id.retry).apply {
             setTextColor(if (isDark(getColor(R.color.accent))) Color.WHITE else Color.BLACK)
             setOnClickListener { web.reload() }
@@ -165,7 +166,10 @@ class MainActivity : Activity() {
     private fun followPageTheme() = web.evaluateJavascript(PAGE_BACKGROUND) { answer ->
         val rgb = Regex("""rgb\((\d+), (\d+), (\d+)\)""").find(answer ?: "")?.groupValues?.drop(1)
             ?.map { it.toInt().coerceIn(0, 255) } ?: return@evaluateJavascript
-        val color = Color.rgb(rgb[0], rgb[1], rgb[2])
+        paintFrame(Color.rgb(rgb[0], rgb[1], rgb[2]))
+    }
+
+    private fun paintFrame(color: Int) {
         val text = if (isDark(color)) Color.WHITE else Color.BLACK
         frame.setBackgroundColor(color)
         window.statusBarColor = color
