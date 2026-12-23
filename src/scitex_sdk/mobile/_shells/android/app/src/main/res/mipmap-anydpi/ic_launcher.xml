@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The square icon fills the visible 72 of the 108 dp; the system cuts its shape. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/accent" />
+    <foreground>
+        <inset
+            android:drawable="@drawable/icon"
+            android:inset="16.67%" />
+    </foreground>
+</adaptive-icon>

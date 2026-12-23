@@ -14,6 +14,9 @@ accepts `-h/--help`; `--json` propagates to subcommands that honour it.
   (`--port 31301` default; `--dry-run` previews).
 - `ui` — UI shell: `lint`, `dev`, docs, skills, `mcp`,
   `list-python-apis` (see the scitex-ui skill).
+- `mobile create OUTPUT_DIR` — iPhone and Android projects around an app's web
+  address, from flags or `--app-dir` (`--dry-run`, `--json`). See
+  [MOBILE_SHELLS.md](../../_docs/MOBILE_SHELLS.md).
 - `docs`, `skills` — package documentation and agent-facing skills
   (`skills list` / `skills get <name>`).
 - `mcp list-tools` — every MCP tool from both the app and ui servers.
