@@ -9,6 +9,7 @@ dir through the real engine; api/validate-app runs the real validator.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import django
 import pytest
@@ -42,13 +43,15 @@ if not settings.configured:
     )
     django.setup()
 
-from django.test import Client  # noqa: E402
+from django.test import Client, override_settings  # noqa: E402
 
 
 @pytest.fixture
 def client():
+    """The wizard on a developer's own machine, as the launcher runs it."""
     # Arrange
-    return Client()
+    with override_settings(SCITEX_APP_MODE="standalone"):
+        yield Client()
 
 
 def test_index_renders_wizard(client):
@@ -279,6 +282,45 @@ def test_validate_app_requires_app_dir(client):
     )
     # Assert
     assert resp.status_code == 400
+
+
+def test_create_keeps_the_name_as_typed(client, tmp_path):
+    # Arrange
+    label = 'Tom\'s "3D" {{ viewer }}'
+    # Act
+    created = client.post(
+        "/api/create",
+        {
+            "label": label,
+            "description": "x",
+            "starter": "blank",
+            "target_dir": str(tmp_path / "typed"),
+        },
+        content_type="application/json",
+    ).json()
+    skill = (Path(created["app_dir"]) / "skill.py").read_text("utf-8")
+    values: dict = {}
+    exec(skill, values)
+    # Assert
+    assert values["SKILL"]["display_name"] == label
+
+
+@pytest.mark.parametrize("path", ["create", "validate-app", "publish", "dev-install"])
+def test_a_body_that_does_not_say_json_is_not_read(client, tmp_path, path):
+    # Arrange
+    body = json.dumps({"label": "A", "starter": "blank", "target_dir": str(tmp_path / "a")})
+    # Act
+    resp = client.post(f"/api/{path}", body, content_type="text/plain")
+    # Assert
+    assert (resp.status_code, list(tmp_path.iterdir())) == (415, [])
+
+
+def test_the_local_page_asks_for_a_directory_and_a_server(client):
+    # Arrange
+    # Act
+    html = client.get("/").content.decode()
+    # Assert
+    assert 'name="target_dir"' in html and 'name="server_url"' in html
 
 
 def test_publish_requires_server_token_fields(client, tmp_path):

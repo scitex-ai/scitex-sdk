@@ -110,6 +110,18 @@ def _provider(setting):
     return provider() if isinstance(provider, type) else provider
 
 
+def is_hosted() -> bool:
+    """Whether this process serves the users of a host, not one local developer.
+
+    Only the standalone launcher says otherwise, with
+    ``SCITEX_APP_MODE = "standalone"``. A missing or unknown mode is a host, so
+    what is meant for a developer's own machine is never open by mistake.
+    """
+    from django.conf import settings
+
+    return getattr(settings, "SCITEX_APP_MODE", "hub") != "standalone"
+
+
 def authenticated_user(request):
     """Session identity or the host's explicitly registered API authenticator."""
     user = getattr(request, "user", None)
@@ -380,6 +392,7 @@ __all__ = [
     "StoreAccess",
     "authenticated_user",
     "download_link",
+    "is_hosted",
     "project_access",
     "require_storage_write",
     "storage_budget",

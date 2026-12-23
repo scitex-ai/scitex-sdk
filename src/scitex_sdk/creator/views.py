@@ -12,6 +12,11 @@ gradually, per the facade pattern):
 - ``api/validate-app`` — ``validate_with_warnings`` on an app dir.
 - ``api/publish`` / ``api/dev-install`` — the engine's cloud hooks.
 
+Two ways to run (:func:`scitex_sdk.host.is_hosted` decides, never a request):
+on a developer's own machine the wizard uses any directory and server the
+developer names; in a host the app builder writes and reads inside a project
+of the signed-in user (:mod:`._hosted`) and talks to that host only.
+
 Error contract: bad input is 400 JSON ``{"errors": [...]}``; engine
 results (including engine-level failure such as failed local
 validation) are 200 JSON carrying the engine's own ``success`` flag —
@@ -22,13 +27,17 @@ exceptions are 500 JSON, never an HTML traceback page.
 from __future__ import annotations
 
 import json
+import logging
 import os
-import re
+from functools import wraps
 from pathlib import Path
 
+from django.conf import settings
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
+
+from scitex_sdk.host import AccessError, CapabilityUnavailable, is_hosted
 
 from . import (
     DEFAULT_STARTER,
@@ -39,6 +48,8 @@ from . import (
     target_slug,
     validate_create_input,
 )
+
+log = logging.getLogger(__name__)
 
 
 def _starter_payload():
@@ -109,6 +120,8 @@ def index(request):
             # Standalone shell <title>: "SDK", like the leaf tiles.
             "app_label": "SDK",
             "project_picker_available": _project_picker_available(),
+            "hosted": is_hosted(),
+            "can_publish": not is_hosted() or bool(_own_address()),
         },
     )
 
@@ -125,8 +138,17 @@ def api_starters(request):
     return JsonResponse({"starters": _starter_payload(), "default": DEFAULT_STARTER})
 
 
+def _own_address() -> str:
+    """The host's own public address (``SCITEX_HOST_URL``), or ``""``."""
+    return str(getattr(settings, "SCITEX_HOST_URL", "") or "").strip()
+
+
 def _json_body(request):
-    """Parse the request body as JSON, or (None, error_response)."""
+    """Parse the request body, sent as JSON, or (None, error_response)."""
+    if request.content_type != "application/json":
+        return None, JsonResponse(
+            {"errors": ["Send the body as application/json."]}, status=415
+        )
     try:
         data = json.loads(request.body.decode("utf-8") or "{}")
     except (ValueError, UnicodeDecodeError):
@@ -138,6 +160,42 @@ def _json_body(request):
             {"errors": ["Request body must be a JSON object."]}, status=400
         )
     return data, None
+
+
+def _answer_refusals(view):
+    """What the host refuses, as the JSON this page shows."""
+
+    @wraps(view)
+    def answered(request):
+        try:
+            return view(request)
+        except AccessError as exc:
+            return JsonResponse(
+                {"success": False, "errors": [str(exc)]}, status=exc.status
+            )
+        except CapabilityUnavailable as exc:
+            log.warning("The app builder has no access to projects here: %s", exc)
+            return JsonResponse(
+                {
+                    "success": False,
+                    "errors": [
+                        "This server does not give the app builder access to "
+                        "your projects, so nothing was done."
+                    ],
+                },
+                status=503,
+            )
+        except OSError as exc:
+            log.exception("The app builder could not use the project folder")
+            return JsonResponse(
+                {
+                    "success": False,
+                    "errors": [f"The folder could not be used: {exc.strerror}."],
+                },
+                status=500,
+            )
+
+    return answered
 
 
 @require_POST
@@ -156,10 +214,9 @@ def api_validate_input(request):
 
 
 @require_POST
+@_answer_refusals
 def api_create(request):
     """Scaffold a new app from a starter into a fresh directory."""
-    from scitex_sdk.app.appmaker import init_app
-
     data, err = _json_body(request)
     if err is not None:
         return err
@@ -172,8 +229,40 @@ def api_create(request):
         return JsonResponse({"success": False, "errors": errors}, status=400)
 
     starter = STARTERS_BY_KEY[starter_key]
-    target = data.get("target_dir") or str(Path.cwd() / target_slug(label))
-    target_path = Path(target).expanduser()
+    folder = target_slug(label)
+    module = app_module_name(folder)
+    app = {
+        "name": module,
+        "label": label,
+        "icon": starter.icon,
+        "description": description,
+        "manifest": {
+            "label": label,
+            "starter": starter.key,
+            "ai_hint": f"{starter.brief} {description}".strip(),
+        },
+    }
+    create = _create_in_project if is_hosted() else _create_anywhere
+    return create(request, data, folder, app, starter_brief_section(starter, description))
+
+
+def _create_in_project(request, data, folder, app, brief):
+    from scitex_sdk.app.appmaker._scaffold import app_files
+
+    from . import _hosted
+
+    files = app_files(**app)
+    files["AGENTS.md"] += brief
+    _hosted.create(request, data, folder, files)
+    # Places below the project: where the project lies is the host's affair.
+    return _created(folder, f"{folder}/{app['name']}", app, list(files))
+
+
+def _create_anywhere(request, data, folder, app, brief):
+    """On the developer's own machine: any directory, by default a new one here."""
+    from scitex_sdk.app.appmaker import init_app
+
+    target_path = Path(data.get("target_dir") or Path.cwd() / folder).expanduser()
     if not data.get("overwrite") and target_path.exists() and any(
         target_path.iterdir()
     ):
@@ -187,49 +276,52 @@ def api_create(request):
             },
             status=400,
         )
-
-    module = app_module_name(target_slug(label))
     created = init_app(
-        target_dir=target_path,
-        name=module,
-        label=re.sub(r"[^\w ]", " ", label).strip() or "My",
-        icon=starter.icon,
-        description=description,
-        manifest={
-            "label": label,
-            "starter": starter.key,
-            "ai_hint": f"{starter.brief} {description}".strip(),
-        },
-        overwrite=bool(data.get("overwrite")),
+        target_dir=target_path, overwrite=bool(data.get("overwrite")), **app
     )
     agents_md = target_path / "AGENTS.md"
     if agents_md.is_file():
         with agents_md.open("a", encoding="utf-8") as fh:
-            fh.write(starter_brief_section(starter, description))
+            fh.write(brief)
+    project_dir = target_path.resolve()
+    return _created(str(project_dir), str(project_dir / app["name"]), app, created)
+
+
+def _created(project_dir, app_dir, app, files):
     return JsonResponse(
         {
             "success": True,
-            "project_dir": str(target_path.resolve()),
-            "app_dir": str((target_path / module).resolve()),
-            "module": module,
-            "starter": starter.key,
-            "files": created,
+            "project_dir": project_dir,
+            "app_dir": app_dir,
+            "module": app["name"],
+            "starter": app["manifest"]["starter"],
+            "files": files,
         }
     )
 
 
 @require_POST
+@_answer_refusals
 def api_validate_app(request):
     """Run ``validate_with_warnings`` on an existing app directory."""
-    from scitex_sdk.app.appmaker import validate_with_warnings
-
     data, err = _json_body(request)
     if err is not None:
         return err
     assert data is not None
-    app_dir = (data.get("app_dir") or "").strip()
-    if not app_dir:
+    app_dir = data.get("app_dir")
+    if not isinstance(app_dir, str) or not app_dir.strip():
         return JsonResponse({"errors": ["app_dir is required."]}, status=400)
+    if not is_hosted():
+        return _validated(app_dir.strip())
+    from . import _hosted
+
+    with _hosted.app_copy(request, data, write=False) as copy:
+        return _validated(copy)
+
+
+def _validated(app_dir):
+    from scitex_sdk.app.appmaker import validate_with_warnings
+
     try:
         errors, warnings = validate_with_warnings(app_dir)
     except Exception as exc:  # fail typed, never an HTML 500 page
@@ -238,12 +330,22 @@ def api_validate_app(request):
 
 
 def _server_params(data):
-    """Extract (app_dir, server_url, token) or an error response."""
-    app_dir = (data.get("app_dir") or "").strip()
-    server_url = (data.get("server_url") or "").strip()
-    token = (data.get("token") or "").strip() or os.environ.get(
-        "SCITEX_API_TOKEN", ""
-    ).strip()
+    """Extract (app_dir, server_url, token) or an error response.
+
+    In a host the server is the host itself and the token is the one the user
+    typed: neither another address nor the server's own token is ever used.
+    """
+    app_dir = str(data.get("app_dir") or "").strip()
+    server_url = str(data.get("server_url") or "").strip()
+    token = str(data.get("token") or "").strip()
+    if is_hosted():
+        if server_url:
+            raise AccessError("Apps go to this server. Leave out server_url.")
+        server_url = _own_address()
+        if not server_url:
+            raise AccessError("Publishing from this page is not set up here.", 501)
+    else:
+        token = token or os.environ.get("SCITEX_API_TOKEN", "").strip()
     missing = [
         name
         for name, val in (
@@ -261,52 +363,52 @@ def _server_params(data):
     return (app_dir, server_url, token), None
 
 
+def _send(request, action, failure, options=()):
+    """Run ``action`` (publish, dev-install) on the app the request names."""
+    data, err = _json_body(request)
+    if err is not None:
+        return err
+    assert data is not None
+    params, perr = _server_params(data)
+    if perr is not None:
+        return perr
+    assert params is not None
+    app_dir, server_url, token = params
+    extra = {name: data.get(name) for name in options}
+
+    def sent(place):
+        try:
+            result = action(place, server_url=server_url, token=token, **extra)
+        except Exception as exc:
+            return JsonResponse({"errors": [f"{failure}: {exc}"]}, status=500)
+        return JsonResponse(result if isinstance(result, dict) else {"result": result})
+
+    if not is_hosted():
+        return sent(app_dir)
+    from . import _hosted
+
+    with _hosted.app_copy(request, data, write=True) as copy:
+        return sent(copy)
+
+
 @require_POST
+@_answer_refusals
 def api_publish(request):
     """Submit an app for review via the engine's publish hook."""
     from scitex_sdk.app.appmaker._publish import publish
 
-    data, err = _json_body(request)
-    if err is not None:
-        return err
-    assert data is not None
-    params, perr = _server_params(data)
-    if perr is not None:
-        return perr
-    assert params is not None
-    app_dir, server_url, token = params
-    try:
-        result = publish(app_dir, server_url=server_url, token=token)
-    except Exception as exc:
-        return JsonResponse({"errors": [f"Publish failed: {exc}"]}, status=500)
-    return JsonResponse(result if isinstance(result, dict) else {"result": result})
+    return _send(request, publish, "Publish failed")
 
 
 @require_POST
+@_answer_refusals
 def api_dev_install(request):
     """Dev-install an app on a server via the engine's dev-install hook."""
     from scitex_sdk.app.appmaker._dev_install import dev_install
 
-    data, err = _json_body(request)
-    if err is not None:
-        return err
-    assert data is not None
-    params, perr = _server_params(data)
-    if perr is not None:
-        return perr
-    assert params is not None
-    app_dir, server_url, token = params
-    try:
-        result = dev_install(
-            app_dir,
-            server_url=server_url,
-            token=token,
-            owner=data.get("owner"),
-            repo=data.get("repo"),
-        )
-    except Exception as exc:
-        return JsonResponse({"errors": [f"Dev install failed: {exc}"]}, status=500)
-    return JsonResponse(result if isinstance(result, dict) else {"result": result})
+    return _send(
+        request, dev_install, "Dev install failed", options=("owner", "repo")
+    )
 
 
 __all__ = [
