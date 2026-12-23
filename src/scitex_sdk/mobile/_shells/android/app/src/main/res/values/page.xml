@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The frame before the first page has shown its own background. -->
+<resources>
+    <color name="empty_page">#FFFFFF</color>
+</resources>

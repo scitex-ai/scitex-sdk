@@ -1,7 +1,7 @@
 import UIKit
 import WebKit
 
-/// The web app in a native frame. The pages themselves are never changed.
+/// The web app in a native frame.
 ///
 /// SHARE: a share button belongs in this controller, with
 /// `UIActivityViewController(activityItems: [web.url as Any], ...)`.
@@ -16,11 +16,23 @@ final class WebViewController: UIViewController {
 
     init(configuration: WKWebViewConfiguration = WKWebViewConfiguration()) {
         configuration.allowsInlineMediaPlayback = true
+        if !Shell.permissions.contains("location") {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: Self.refuseLocation, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
         web = WKWebView(frame: .zero, configuration: configuration)
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Without a location text in Info.plist, iOS never answers a page that asks. This says no at once.
+    private static let refuseLocation = """
+        navigator.geolocation.getCurrentPosition = navigator.geolocation.watchPosition = function (_, refused) {
+            if (refused) setTimeout(refused, 0, {code: 1, message: "Location is not available", PERMISSION_DENIED: 1});
+            return 0;
+        };
+        """
 
     override func viewDidLoad() {
         super.viewDidLoad()

@@ -4,7 +4,6 @@
     android:id="@+id/frame"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground"
     android:fitsSystemWindows="true">
 
     <WebView
@@ -44,9 +43,12 @@
             android:id="@+id/retry"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:backgroundTint="@color/accent"
+            android:background="@drawable/retry"
             android:minHeight="48dp"
-            android:text="@string/offline_retry" />
+            android:paddingHorizontal="24dp"
+            android:text="@string/offline_retry"
+            android:textAllCaps="false"
+            android:textSize="16sp" />
     </LinearLayout>
 
     <ProgressBar

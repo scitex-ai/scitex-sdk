@@ -71,9 +71,13 @@ SDK update. The store version is in `ios/App.xcconfig` and
 | No connection | own screen with a retry button | the same |
 | File upload | photos, camera, files | files and photos |
 | File download | the user picks the place | the Downloads folder |
+| Link to a file on another host | system browser | the same |
 | File that the page made itself (`blob:`) | downloaded | **not saved**; a message says so |
 | Light and dark | bars take the page's background | the same |
 | Sign-in | the site's cookies are kept | the same |
+
+A web app with a service worker can answer without a connection. Then its own
+page is shown instead of the offline screen, so its text should fit that case.
 
 Only the exact host is inside. `www.example.org` is another host than
 `example.org`.
@@ -93,6 +97,9 @@ choice is never forced on system dialogs.
 - iOS lets the user take a photo for a file field, and closes an app that has
   no camera text at that moment. The iOS project therefore always has a camera
   and a microphone text. Pages still cannot open the camera themselves.
+- iOS never answers a page that asks for the location of an app without a
+  location text. The shell therefore puts a small script into the page that
+  refuses at once. It is the only script the shell adds.
 
 ## Open points
 
