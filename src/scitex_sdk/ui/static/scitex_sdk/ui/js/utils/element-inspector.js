@@ -55,6 +55,18 @@
     }
   };
 
+  // ts/utils/escape-html.ts
+  var ENTITIES = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  };
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (char) => ENTITIES[char]);
+  }
+
   // ts/utils/_element-inspector/_LayerPickerPanel.ts
   var LayerPickerPanel = class {
     panel = null;
@@ -174,7 +186,7 @@
         const tag = el.tagName.toLowerCase();
         const id = el.id ? `#${el.id}` : "";
         const cls = el.className && typeof el.className === "string" ? `.${el.className.split(" ")[0].substring(0, 15)}` : "";
-        info.innerHTML = `<span style="color:#61afef">${tag}</span><span style="color:#e5c07b">${id}</span><span style="color:#98c379">${cls}</span>`;
+        info.innerHTML = `<span style="color:#61afef">${escapeHtml(tag)}</span><span style="color:#e5c07b">${escapeHtml(id)}</span><span style="color:#98c379">${escapeHtml(cls)}</span>`;
         info.style.cssText = `overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`;
         item.appendChild(depthBar);
         item.appendChild(indexNum);
@@ -416,15 +428,15 @@
       const tag = element.tagName.toLowerCase();
       const id = element.id;
       const classes = element.className;
-      let labelText = `<span class="element-inspector-label-tag">${tag}</span>`;
+      let labelText = `<span class="element-inspector-label-tag">${escapeHtml(tag)}</span>`;
       if (id) {
-        labelText += ` <span class="element-inspector-label-id">#${id}</span>`;
+        labelText += ` <span class="element-inspector-label-id">#${escapeHtml(id)}</span>`;
       }
       if (classes && typeof classes === "string") {
         const classList = classes.split(/\s+/).filter((c) => c.length > 0);
         if (classList.length > 0) {
           const classPreview = classList.slice(0, 2).join(".");
-          labelText += ` <span class="element-inspector-label-class">.${classPreview}</span>`;
+          labelText += ` <span class="element-inspector-label-class">.${escapeHtml(classPreview)}</span>`;
           if (classList.length > 2) {
             labelText += `<span class="element-inspector-label-class">+${classList.length - 2}</span>`;
           }
@@ -2025,8 +2037,6 @@ ${obj.stack || ""}`;
     }
     init() {
       document.addEventListener("keydown", (e) => {
-        // Browsers send keydown without `key` (password-manager autofill,
-        // synthetic events); such an event is no shortcut, never an error.
         if (typeof e.key !== "string") return;
         const key = e.key.toLowerCase();
         if ([

@@ -3,8 +3,12 @@
 """Django models for chat sessions and messages.
 
 Ported from scitex-cloud's llm_app.models (ChatSession, ChatMessage).
-Simplified for SINGLE-USER use — no user FK, no share_token / is_shared
-(handled at cloud level if needed).
+No share_token / is_shared (handled at cloud level if needed).
+
+``ChatSession.owner`` is the primary key of the host's user as text, empty in a
+single-user process. It is not a foreign key, so that the models also work where
+no user model is installed; a host that deletes an account decides about
+``ChatSession.objects.filter(owner=str(user.pk))`` itself.
 
 THESE MODELS REQUIRE A CONFIGURED DATABASE, and this line exists because
 the word that used to be here did not say so. It read "simplified for
@@ -37,6 +41,9 @@ except ImportError as exc:
 class ChatSession(models.Model):
     """A named chat conversation."""
 
+    owner = models.CharField(
+        max_length=255, default="", blank=True, db_index=True, editable=False
+    )
     title = models.CharField(max_length=255, default="New Chat")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

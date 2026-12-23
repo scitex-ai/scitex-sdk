@@ -54,3 +54,32 @@ configured provider; its listing, selection and storage authorization remain in
 force. Standalone endpoints serving this widget should use
 `scoped_project_listing_view`, which retains legacy providers while advertising
 supported tagged scope.
+
+## Files in a project
+
+A project belongs to its user, whose own programs may change it while an app
+works in it. `scitex_sdk.files_below` opens every folder from the project root
+on, name by name, without following a link, and works on what it opened:
+
+```python
+from scitex_sdk.files_below import append_below, read_below, write_below
+from scitex_sdk.host import project_access, require_storage_write
+
+project = project_access(request, write=True)
+require_storage_write(request, project, incoming_sizes=[len(data)])
+write_below(project.root, "paper/main.tex", data, parents=True)
+append_below(project.root, "paper/log.txt", "saved\n")
+data = read_below(project.root, "paper/main.tex")
+```
+
+The file name may come from a request: an absolute name, `..`, a link or
+anything but a regular file is an `AccessError` (403), a missing file a
+`FileNotFoundError`. Permission and quota are asked separately, as above.
+
+## The app builder in a host
+
+`scitex_sdk.host.is_hosted()` is true unless `SCITEX_APP_MODE` is
+`"standalone"`. In a host the builder (`scitex_sdk.creator.urls`) needs
+`SCITEX_PROJECT_PROVIDER`, `SCITEX_PROJECT_STORAGE` and `SCITEX_STORAGE_GATE`;
+without them it answers 503 and writes nothing. `SCITEX_HOST_URL`, the public
+address of the host, turns on publishing and dev-install to that host.

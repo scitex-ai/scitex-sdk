@@ -8,6 +8,7 @@ import type { TreeItem, TreeConfig, SortMode } from "./types";
 import type { TreeStateManager } from "./_TreeState";
 import type { TreeFilter } from "./_TreeFilter";
 import { getFileIcon, getFolderIcon } from "../utils/file-icons";
+import { escapeHtml } from "../../utils/escape-html";
 
 export class TreeRenderer {
   private config: TreeConfig;
@@ -100,7 +101,7 @@ export class TreeRenderer {
     if (isRootSelected) classes.push("selected");
     return `<div class="${classes.join(" ")}" data-path="" data-action="select-root" style="padding-left: 8px;">
       <span class="wft-icon"><i class="fas fa-folder-tree"></i></span>
-      <span class="wft-name wft-root-name">${this.escapeHtml(this.config.projectSlug || "Project")}</span>
+      <span class="wft-name wft-root-name">${escapeHtml(this.config.projectSlug || "Project")}</span>
     </div>`;
   }
 
@@ -140,12 +141,12 @@ export class TreeRenderer {
     const titleAttr = this.getItemTitleAttribute(item.path, item.git_status);
 
     let html = `<div class="${classes.join(" ")}"
-                     data-path="${this.escapeAttr(item.path)}"
+                     data-path="${escapeHtml(item.path)}"
                      draggable="true"
                      ${gitDataAttrs}${titleAttr}
                      style="padding-left: ${indent}px;">`;
 
-    html += `<button type="button" class="wft-folder-toggle" data-action="toggle" data-path="${this.escapeAttr(item.path)}">`;
+    html += `<button type="button" class="wft-folder-toggle" data-action="toggle" data-path="${escapeHtml(item.path)}">`;
     if (hasChildren) {
       html += `<span class="wft-chevron${isExpanded ? " expanded" : ""}"></span>`;
     } else {
@@ -154,9 +155,9 @@ export class TreeRenderer {
     html += `<span class="wft-icon${gitIconClass}"${gitTooltip}>${icon}</span>`;
     html += `</button>`;
 
-    html += `<span class="wft-name">${this.escapeHtml(item.name)}`;
+    html += `<span class="wft-name">${escapeHtml(item.name)}`;
     if (item.is_symlink && item.symlink_target) {
-      html += `<span class="wft-symlink"> -> ${this.escapeHtml(item.symlink_target)}</span>`;
+      html += `<span class="wft-symlink"> -> ${escapeHtml(item.symlink_target)}</span>`;
     }
     html += `</span>`;
     html += `</div>`;
@@ -194,7 +195,7 @@ export class TreeRenderer {
     const titleAttr = this.getItemTitleAttribute(item.path, item.git_status);
 
     let html = `<div class="${classes.join(" ")}"
-                     data-path="${this.escapeAttr(item.path)}"
+                     data-path="${escapeHtml(item.path)}"
                      data-action="select"
                      draggable="true"
                      ${gitDataAttrs}${titleAttr}
@@ -202,9 +203,9 @@ export class TreeRenderer {
 
     html += `<span class="wft-spacer"></span>`;
     html += `<span class="wft-icon${gitIconClass}"${gitTooltip}>${icon}</span>`;
-    html += `<span class="wft-name">${this.escapeHtml(item.name)}`;
+    html += `<span class="wft-name">${escapeHtml(item.name)}`;
     if (item.is_symlink && item.symlink_target) {
-      html += `<span class="wft-symlink"> -> ${this.escapeHtml(item.symlink_target)}</span>`;
+      html += `<span class="wft-symlink"> -> ${escapeHtml(item.symlink_target)}</span>`;
     }
     html += `</span>`;
     if (isTarget) {
@@ -251,7 +252,7 @@ export class TreeRenderer {
     status: { status: string; staged: boolean } | undefined,
   ): string {
     if (!status) return "";
-    let attrs = `data-git-status="${this.escapeAttr(status.status)}"`;
+    let attrs = `data-git-status="${escapeHtml(status.status)}"`;
     if (status.staged) attrs += ' data-git-staged="true"';
     return attrs;
   }
@@ -276,21 +277,11 @@ export class TreeRenderer {
         title += ` [${gitInfo}${stagedNote}]`;
       }
     }
-    return ` title="${this.escapeAttr(title)}"`;
+    return ` title="${escapeHtml(title)}"`;
   }
 
   private getItemId(path: string): string {
     return `wft-${path.replace(/[\/\.]/g, "-")}`;
-  }
-
-  private escapeHtml(str: string): string {
-    const div = document.createElement("div");
-    div.textContent = str;
-    return div.innerHTML;
-  }
-
-  private escapeAttr(str: string): string {
-    return str.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   updateSelection(oldPath: string | null, newPath: string | null): void {

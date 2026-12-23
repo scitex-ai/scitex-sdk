@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{% static 'scitex_sdk/ui/css/primitives/colors.css' %}">
 <link rel="stylesheet" href="{% app_static 'scitex_sdk_creator/wizard.css' %}">
 <div class="stx-creator">
+  {% csrf_token %}
   {# Shared AppHeader primitive (data-stx-app-header mount), like every other #}
   {# leaf app — no leaf-local <header>. Title/version flow from the view. #}
   <link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/app-header.css' %}">
@@ -39,6 +40,9 @@
         <textarea id="stx-description" name="description" rows="5" placeholder="What should the app do?"></textarea>
       </div>
     </div>
+    {% if hosted %}
+    <p class="stx-help">The app gets a new folder in the project you picked. Nothing there is replaced.</p>
+    {% else %}
     <div class="stx-field">
       <label for="stx-target">Target directory</label>
       <div class="stx-control">
@@ -46,8 +50,9 @@
       </div>
       <p class="stx-help">Optional. Defaults to ./&lt;name-slug&gt;.</p>
     </div>
+    {% endif %}
     <div class="stx-actions">
-      <button id="stx-create" type="button" class="stx-primary" title="Scaffold the app into the target directory">Scaffold app</button>
+      <button id="stx-create" type="button" class="stx-primary" title="Write the files of the new app">Scaffold app</button>
       <button id="stx-check-input" type="button" title="Validate the name, description, and starter without writing files">Check inputs</button>
     </div>
     <div class="stx-result" id="stx-create-result" role="status" aria-live="polite"></div>
@@ -61,7 +66,7 @@
     <div class="stx-field">
       <label for="stx-appdir">App directory</label>
       <div class="stx-control">
-        <input id="stx-appdir" name="app_dir" type="text" placeholder="/path/to/my_app">
+        <input id="stx-appdir" name="app_dir" type="text" placeholder="{% if hosted %}my-app/my_app{% else %}/path/to/my_app{% endif %}">
       </div>
     </div>
     <div class="stx-actions">
@@ -70,20 +75,23 @@
     <div class="stx-result" id="stx-validate-result" role="status" aria-live="polite"></div>
   </section>
 
+  {% if can_publish %}
   <section aria-label="Publish or dev-install">
     <h2>3. Dev-install / publish</h2>
+    {% if not hosted %}
     <div class="stx-field">
       <label for="stx-server">Server</label>
       <div class="stx-control">
         <input id="stx-server" name="server_url" type="text" value="http://127.0.0.1:8000">
       </div>
     </div>
+    {% endif %}
     <div class="stx-field">
       <label for="stx-token">API token</label>
       <div class="stx-control">
-        <input id="stx-token" name="token" type="password" placeholder="Paste a token, or leave empty">
+        <input id="stx-token" name="token" type="password" placeholder="{% if hosted %}Paste your API token{% else %}Paste a token, or leave empty{% endif %}">
       </div>
-      <p class="stx-help">Leave empty to use the SCITEX_API_TOKEN environment variable.</p>
+      {% if not hosted %}<p class="stx-help">Leave empty to use the SCITEX_API_TOKEN environment variable.</p>{% endif %}
     </div>
     <div class="stx-actions">
       <button id="stx-dev-install" type="button" class="stx-primary">Dev-install</button>
@@ -91,11 +99,14 @@
     </div>
     <div class="stx-result" id="stx-cloud-result" role="status" aria-live="polite"></div>
   </section>
+  {% endif %}
 </div>
 
 <script>
 (function () {
   "use strict";
+  // The project picked on this page; empty means the one last picked.
+  let project = "";
   async function post(path, body, outId) {
     const out = document.getElementById(outId);
     out.textContent = "Working…";
@@ -103,7 +114,7 @@
     try {
       resp = await fetch(path, {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
+        headers: {"Content-Type": "application/json", "X-CSRFToken": fieldNamed("csrfmiddlewaretoken")},
         body: JSON.stringify(body),
       });
     } catch (err) {
@@ -127,6 +138,10 @@
     out.textContent = lines.join("\n");
     return data;
   }
+  function fieldNamed(name) {
+    const el = document.querySelector('.stx-creator input[name="' + name + '"]');
+    return el ? el.value : "";
+  }
   function val(id) {
     const el = document.getElementById(id);
     return el ? el.value : "";
@@ -140,23 +155,24 @@
       {label: val("stx-label"), description: val("stx-description"), starter: starter()},
       "stx-create-result");
   });
-  document.getElementById("stx-create").addEventListener("click", function () {
-    post("api/create",
+  document.getElementById("stx-create").addEventListener("click", async function () {
+    const made = await post("api/create",
       {label: val("stx-label"), description: val("stx-description"),
-       starter: starter(), target_dir: val("stx-target")},
+       starter: starter(), project: project, target_dir: val("stx-target")},
       "stx-create-result");
+    if (made && made.app_dir) document.getElementById("stx-appdir").value = made.app_dir;
   });
   document.getElementById("stx-validate").addEventListener("click", function () {
-    post("api/validate-app", {app_dir: val("stx-appdir")}, "stx-validate-result");
+    post("api/validate-app", {app_dir: val("stx-appdir"), project: project}, "stx-validate-result");
   });
-  document.getElementById("stx-dev-install").addEventListener("click", function () {
+  document.getElementById("stx-dev-install")?.addEventListener("click", function () {
     post("api/dev-install",
-      {app_dir: val("stx-appdir"), server_url: val("stx-server"), token: val("stx-token")},
+      {app_dir: val("stx-appdir"), project: project, server_url: val("stx-server"), token: val("stx-token")},
       "stx-cloud-result");
   });
-  document.getElementById("stx-publish").addEventListener("click", function () {
+  document.getElementById("stx-publish")?.addEventListener("click", function () {
     post("api/publish",
-      {app_dir: val("stx-appdir"), server_url: val("stx-server"), token: val("stx-token")},
+      {app_dir: val("stx-appdir"), project: project, server_url: val("stx-server"), token: val("stx-token")},
       "stx-cloud-result");
   });
   /* Project picker: move into the AppHeader slot, resume on change.
@@ -169,6 +185,7 @@
     if (header && header.projectSlot) header.projectSlot.appendChild(picker);
     picker.addEventListener("stx-project-selector:change", function (ev) {
       var d = (ev && ev.detail) || {};
+      project = d.id || "";
       if (d.id && d.name) {
         var target = document.getElementById("stx-target");
         if (target) {

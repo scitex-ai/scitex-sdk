@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 
+from ._text import class_prefix, comment, docstring, literal, markup, one_line
+
 # ---------------------------------------------------------------------------
 # Django / Python file generators
 # ---------------------------------------------------------------------------
 
 
 def _apps_py(name, label, class_name):
-    return f'''"""Django app configuration for {label}."""
+    return f'''{docstring(f"Django app configuration for {label}.")}
 
 from scitex_sdk.app.embed import ScitexAppConfig
 
@@ -20,14 +22,14 @@ class {class_name}Config(ScitexAppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "{name}"
     label = "{name}"
-    verbose_name = "{label}"
+    verbose_name = {literal(label)}
 '''
 
 
 def _views_py(name, label, description):
     desc = description or f"A SciTeX Cloud app for {label}."
     slug = name.replace("_", "-")
-    return f'''"""Views for {label} workspace app."""
+    return f'''{docstring(f"Views for {label} workspace app.")}
 
 from __future__ import annotations
 
@@ -57,8 +59,8 @@ def build_{name}_context(request, current_project=None):
     """Context builder called by workspace registry for AJAX partial loads."""
     return {{
         "current_project": current_project,
-        "app_name": "{label}",
-        "app_description": "{desc}",
+        "app_name": {literal(label)},
+        "app_description": {literal(desc)},
         "app_version": _leaf_version(),
         "features": [
             "Workspace app integration",
@@ -69,14 +71,14 @@ def build_{name}_context(request, current_project=None):
 
 
 def index_view(request):
-    """Full page view for {label}."""
+    {docstring(f"Full page view for {label}.")}
     shared_context = project_context(request)
     context = build_{name}_context(
         request, current_project=shared_context.get("active_project")
     )
     context.update(shared_context)
     context.update(mount_context(request, view_path=""))
-    context["app_label"] = "{label}"
+    context["app_label"] = {literal(label)}
     return render(request, "{name}/index.html", context)
 
 
@@ -101,14 +103,14 @@ urlpatterns = [
 
 def _tests_py(name, label):
     module_name = name.removesuffix("_app")
-    class_label = label.replace(" ", "")
-    return f'''"""Tests for {label} workspace app."""
+    class_label = class_prefix(label)
+    return f'''{docstring(f"Tests for {label} workspace app.")}
 
 from django.test import SimpleTestCase
 
 
 class {class_label}ContextTest(SimpleTestCase):
-    """Unit tests for {label} context builder."""
+    {docstring(f"Unit tests for {label} context builder.")}
 
     def test_context_has_required_keys(self):
         """Context builder returns all expected keys."""
@@ -120,7 +122,7 @@ class {class_label}ContextTest(SimpleTestCase):
 
         ctx = build_{name}_context(request)
         self.assertIn("app_name", ctx)
-        self.assertEqual(ctx["app_name"], "{label}")
+        self.assertEqual(ctx["app_name"], {literal(label)})
         self.assertIn("app_description", ctx)
         self.assertIn("features", ctx)
         self.assertIsInstance(ctx["features"], list)
@@ -159,14 +161,14 @@ class {class_label}HeaderTest(SimpleTestCase):
 def _skill_py(name, label, description):
     desc = description or f"A SciTeX Cloud app for {label}."
     caps = _derive_capabilities(label, description)
-    caps_str = json.dumps(caps, ensure_ascii=False)
-    return f'''"""Skill registration for {label}."""
+    caps_str = ", ".join(literal(cap) for cap in caps)
+    return f'''{docstring(f"Skill registration for {label}.")}
 
 SKILL = {{
     "app_name": "{name}",
-    "display_name": "{label}",
-    "description": "{desc}",
-    "capabilities": {caps_str},
+    "display_name": {literal(label)},
+    "description": {literal(desc)},
+    "capabilities": [{caps_str}],
 }}
 '''
 
@@ -276,6 +278,7 @@ def _index_partial_html(name, label, icon, *, react_mount: bool = False):
     mount_div = ""
     if react_mount:
         mount_div = f'\n    <div id="{name}-root"></div>\n'
+    label, icon = markup(label), markup(icon)
     return f"""{{% load static scitex_static scitex_project_picker %}}
 {{% comment %}}The SDK renders the header and picker children. The leaf supplies
 label/version and inherits host-advertised scope availability; it does not
@@ -319,7 +322,7 @@ copy component markup or implement its own dropdown.{{% endcomment %}}
 
 
 def _app_css(name, label):
-    return f"""/* Styles for {label} workspace app */
+    return f"""/* Styles for {comment(label)} workspace app */
 
 .{name}-container {{
     max-width: 1200px;
@@ -417,6 +420,7 @@ def _agents_json(name, label):
 
 
 def _readme_md(name, label, description, license_id, *, frontend_type: str = "html"):
+    label = one_line(label)
     desc = description or "A SciTeX Cloud App plugin."
     frontend_section = ""
     if frontend_type == "react":

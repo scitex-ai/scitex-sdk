@@ -7,6 +7,8 @@
  * scitex-cloud's design exactly.
  */
 
+import { escapeHtml } from "../../utils/escape-html";
+
 /** Adapter for loading/saving config data. */
 export interface ConfigAdapter {
   /** Fetch MCP tool groups with enabled states. */
@@ -131,7 +133,7 @@ export class ConfigMode {
       this.bindSkillToggles(container);
       this.bindMcpToggles(container);
     } catch (err) {
-      container.innerHTML = `<div class="stx-shell-config-empty"><i class="fas fa-exclamation-triangle"></i> Failed to load config: ${err instanceof Error ? err.message : "unknown"}</div>`;
+      container.innerHTML = `<div class="stx-shell-config-empty"><i class="fas fa-exclamation-triangle"></i> Failed to load config: ${err instanceof Error ? escapeHtml(err.message) : "unknown"}</div>`;
     }
   }
 
@@ -152,12 +154,12 @@ export class ConfigMode {
     for (const [name, skill] of entries) {
       const enabled = skill.enabled !== false;
       const cls = enabled ? "enabled" : "";
-      html += `<div class="ai-config-skill" data-skill="${name}">`;
+      html += `<div class="ai-config-skill" data-skill="${escapeHtml(name)}">`;
       html += `<div class="ai-config-card ${cls}">`;
-      html += `<i class="fas ${skill.icon || "fa-bolt"} ai-config-card-icon"></i>`;
+      html += `<i class="fas ${escapeHtml(skill.icon || "fa-bolt")} ai-config-card-icon"></i>`;
       html += `<div class="ai-config-card-info">`;
-      html += `<div class="ai-config-card-name">${skill.name || name}</div>`;
-      html += `<div class="ai-config-card-desc">${skill.description || ""}</div>`;
+      html += `<div class="ai-config-card-name">${escapeHtml(skill.name || name)}</div>`;
+      html += `<div class="ai-config-card-desc">${escapeHtml(skill.description || "")}</div>`;
       html += `</div>`;
       html += `<label class="ai-config-toggle" onclick="event.stopPropagation()">`;
       html += `<input type="checkbox" ${enabled ? "checked" : ""} />`;
@@ -182,14 +184,14 @@ export class ConfigMode {
 
     for (const g of groups) {
       const cls = g.enabled ? "enabled" : "";
-      html += `<div class="ai-config-module" data-group="${g.name}">`;
+      html += `<div class="ai-config-module" data-group="${escapeHtml(g.name)}">`;
       html += `<div class="ai-config-card ${cls}">`;
-      html += `<i class="fas ${g.icon || "fa-puzzle-piece"} ai-config-card-icon"></i>`;
+      html += `<i class="fas ${escapeHtml(g.icon || "fa-puzzle-piece")} ai-config-card-icon"></i>`;
       html += `<div class="ai-config-card-info">`;
-      html += `<div class="ai-config-card-name">${g.display || g.name}</div>`;
-      html += `<div class="ai-config-card-desc">${g.desc || ""} (${g.tool_count} tools)</div>`;
+      html += `<div class="ai-config-card-name">${escapeHtml(g.display || g.name)}</div>`;
+      html += `<div class="ai-config-card-desc">${escapeHtml(g.desc || "")} (${escapeHtml(g.tool_count)} tools)</div>`;
       html += `</div>`;
-      html += `<span class="ai-config-card-badge">${g.tool_count}</span>`;
+      html += `<span class="ai-config-card-badge">${escapeHtml(g.tool_count)}</span>`;
       html += `<label class="ai-config-toggle" onclick="event.stopPropagation()">`;
       html += `<input type="checkbox" ${g.enabled ? "checked" : ""} />`;
       html += `<span class="ai-config-slider"></span>`;

@@ -3,6 +3,7 @@
  * Ported from scitex-cloud (no API deps)
  */
 
+import { escapeHtml } from "../../../utils/escape-html";
 import { buildRootMenuItems, buildFileMenuItems } from "./ContextMenuItems";
 
 export interface ContextMenuItem {
@@ -134,7 +135,7 @@ export class ContextMenuHandler {
     const trigger = document.createElement("div");
     trigger.className = "wft-context-item wft-context-submenu-trigger";
     if (item.cssClass) trigger.classList.add(item.cssClass);
-    trigger.innerHTML = `<span class="wft-context-icon">${item.icon ? `<i class="fas ${item.icon}"></i>` : ""}</span><span class="wft-context-label">${item.label}</span><span class="wft-context-arrow"><i class="fas fa-chevron-right"></i></span>`;
+    trigger.innerHTML = `<span class="wft-context-icon">${item.icon ? `<i class="fas ${escapeHtml(item.icon)}"></i>` : ""}</span><span class="wft-context-label">${escapeHtml(item.label)}</span><span class="wft-context-arrow"><i class="fas fa-chevron-right"></i></span>`;
     const submenu = this.createMenu(item.children!);
     submenu.classList.add("wft-context-submenu");
     wrap.appendChild(trigger);
@@ -159,7 +160,7 @@ export class ContextMenuHandler {
     el.className = "wft-context-item";
     if (item.disabled) el.classList.add("disabled");
     if (item.cssClass) el.classList.add(item.cssClass);
-    el.innerHTML = `<span class="wft-context-icon">${item.icon ? `<i class="fas ${item.icon}"></i>` : ""}</span><span class="wft-context-label">${item.label}</span>${item.shortcut ? `<span class="wft-context-shortcut">${item.shortcut}</span>` : ""}`;
+    el.innerHTML = `<span class="wft-context-icon">${item.icon ? `<i class="fas ${escapeHtml(item.icon)}"></i>` : ""}</span><span class="wft-context-label">${escapeHtml(item.label)}</span>${item.shortcut ? `<span class="wft-context-shortcut">${escapeHtml(item.shortcut)}</span>` : ""}`;
     if (!item.disabled) {
       el.addEventListener("click", (e) => {
         e.stopPropagation();
