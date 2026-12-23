@@ -283,18 +283,20 @@ def dump_inert_descriptor(plugin: ApiPlugin) -> str:
 
     Optional keys added after 0.5.0 are written only when they say something
     (``routes[].secret_fields``, a field's ``label`` and the plugin's ``places``
-    only when non-empty), so
+    and ``made`` only when non-empty), so
     a plugin that does not use them produces exactly the descriptor 0.5.0 did and older SDKs keep
     reading it. A missing key parses back to its default.
     """
     if not isinstance(plugin, ApiPlugin):
         raise AdmissionDenied("can only serialize an ApiPlugin declaration")
-    data = dataclasses.asdict(plugin)
+    data = dataclasses.asdict(dataclasses.replace(plugin, made=()))
+    data["made"] = [made.as_data() for made in plugin.made]
     for route in data.get("routes", ()):
         if not route.get("secret_fields"):
             route.pop("secret_fields", None)
-    if not data.get("places"):
-        data.pop("places", None)
+    for optional in ("places", "made"):
+        if not data.get(optional):
+            data.pop(optional, None)
     _drop_empty_labels(data)
     return json.dumps(data, sort_keys=True, indent=1)
 

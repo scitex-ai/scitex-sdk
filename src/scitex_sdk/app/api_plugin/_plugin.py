@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ...grades import Place
+from ...made import Made
 from ._base import (
     _CONTRACT_RE,
     DEFAULT_CONTRACT,
@@ -125,6 +126,9 @@ class ApiPlugin:
     lies (:class:`scitex_sdk.grades.Place`), e.g. the answers people gave. They
     are declared here because a host needs them for the operations of EVERY
     package, not only of this one.
+
+    ``made`` is what the app makes in a project (:class:`scitex_sdk.made.Made`),
+    so that a host can offer to start over and keep the user's sources.
     """
 
     id: str
@@ -134,6 +138,7 @@ class ApiPlugin:
     oauth: OAuthProvider | None = None
     contract: str = DEFAULT_CONTRACT
     places: Sequence[Place] = field(default_factory=tuple)
+    made: Sequence[Made] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         # Stored in validated form: the id prefixes every operationId and names
@@ -158,6 +163,9 @@ class ApiPlugin:
         object.__setattr__(self, "contract", contract)
         object.__setattr__(self, "places", _require_elements(
             self.places, Place, f"places of api plugin {self.id!r}"
+        ))
+        object.__setattr__(self, "made", _require_elements(
+            self.made, Made, f"made of api plugin {self.id!r}"
         ))
         if self.oauth is not None and not isinstance(self.oauth, OAuthProvider):
             raise ApiPluginContractError(
