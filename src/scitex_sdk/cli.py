@@ -465,6 +465,10 @@ def _register_components() -> None:
 
     main.add_command(sdk_api_group(), "api")
 
+    from scitex_sdk.mobile._cli import mobile
+
+    main.add_command(mobile, "mobile")
+
     try:
         from scitex_dev._cli._completion import attach_shell_completion
 

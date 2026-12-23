@@ -156,6 +156,12 @@ def validate_manifest(app_dir: str | Path) -> list[str]:
         except ValueError as exc:
             errors.append(f"manifest.json {exc}")
 
+    # 'mobile' is OPTIONAL: what `scitex-sdk mobile create` needs to know.
+    if "mobile" in data:
+        from scitex_sdk.mobile import manifest_errors as _mobile_errors
+
+        errors.extend(_mobile_errors(data))
+
     # 'mount_policy' is OPTIONAL (absent -> open mount, the back-compatible
     # default) but when present it is CLOSED: a file-touching plugin
     # without a jail block, a jail without the login boundary, or a typo'd
