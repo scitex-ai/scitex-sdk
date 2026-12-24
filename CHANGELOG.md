@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.39] - 2026-12-25
+
 ### Added
 
 - `scitex_sdk.host.ProjectAccess` says who is asking: `role` (`"view"`,
