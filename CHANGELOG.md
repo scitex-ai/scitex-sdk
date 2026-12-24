@@ -4,6 +4,16 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.36] - 2026-12-24
+
+### Added
+
+- `scitex_sdk.origins.origin_of(root, name)`: the recorded origin of a project
+  file, for a source line that a program writes, for example under a chart. A
+  publisher and address hold only for the file that was fetched, and only while
+  its checksum is the recorded one; a person's statement holds for its folder.
+  Otherwise there is none.
+
 ## [0.5.35] - 2026-12-24
 
 ### Fixed
