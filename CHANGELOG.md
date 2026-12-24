@@ -17,6 +17,10 @@ All notable changes to `scitex-sdk`.
   `scitex_sdk.testing.looking.assert_looking_changes_nothing`: two tests an app
   runs on its own addresses. The first opens a file twice and saves twice, the
   second visits every address as somebody who may only look.
+- `scitex_sdk.grades.set_grade(..., only_if_ungraded=True)` writes only when no
+  rule grades the path yet, asked under the lock, and answers `None` otherwise.
+  An app that opens a file nobody has graded no longer lowers the grade that a
+  person sets at the same moment.
 - Manifest field `look_only` (true or false, default false), also as
   `ScitexAppConfig.look_only`: opening a page of the app changes nothing and
   every action asks for the right to write.

@@ -217,6 +217,10 @@ def save_below(
     Returns the new version. ``expected="none"`` makes a new file and refuses a
     taken name; ``parents=True`` then makes missing folders.
 
+    A caller must expect ``AccessError`` (``FileChanged`` and ``FileBusy`` are
+    such, and neither an ``OSError`` nor a ``ValueError``),
+    ``CapabilityUnavailable`` and ``OSError``. After each the file is as it was.
+
     Raises:
         FileChanged: the file has another version; nothing was written.
         FileBusy: another save in this folder did not end in time.

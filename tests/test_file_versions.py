@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -463,6 +464,97 @@ def test_a_grade_is_not_written_through_a_linked_grades_file(tmp_path):
     raised(AccessError, lambda: grades.set_grade(tmp_path, "a.txt", "public"))
     # Assert
     assert (tmp_path / grades.GRADES_FILE).is_symlink()
+
+
+# ------------------------------------------- a grade only where there is none
+
+
+PERSON = """
+import sys
+from scitex_sdk import grades
+from scitex_sdk.file_versions import update_below
+
+def decide(old):
+    print("locked", flush=True)
+    sys.stdin.readline()
+    return grades.render([grades.Rule("a.pdf", "confidential")]).encode()
+
+update_below(sys.argv[1], grades.GRADES_FILE, decide, parents=True)
+"""
+
+
+def test_a_grade_a_person_sets_meanwhile_is_not_lowered(tmp_path):
+    # Arrange
+    person = subprocess.Popen(
+        [sys.executable, "-c", PERSON, str(tmp_path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    person.stdout.readline()  # the person's process has the lock
+    seen_before = grades.rules_of(tmp_path)
+    threading.Timer(0.5, lambda: person.communicate("go\n", PATIENCE)).start()
+    # Act
+    answer = _patiently(
+        lambda: grades.set_grade(tmp_path, "a.pdf", "public", only_if_ungraded=True)
+    )
+    # Assert
+    assert (seen_before, answer, grades.grade_of(tmp_path, "a.pdf")) == (
+        (),
+        None,
+        "confidential",
+    )
+
+
+def test_an_ungraded_file_is_graded_and_the_answer_is_its_grade(tmp_path):
+    # Arrange
+    grades.set_grade(tmp_path, "other.pdf", "confidential")
+    # Act
+    answer = grades.set_grade(tmp_path, "a.pdf", "public", only_if_ungraded=True)
+    # Assert
+    assert (answer, grades.grade_of(tmp_path, "a.pdf")) == ("public", "public")
+
+
+@pytest.mark.parametrize(
+    "graded, asked",
+    [
+        ("data/", "data/a.pdf"),
+        ("*.pdf", "data/a.pdf"),
+        ("data/a.pdf", "data"),  # a rule for the folder, last, would override it
+        ("*.pdf", "data"),
+    ],
+)
+def test_a_rule_that_concerns_the_path_keeps_the_file_as_it_is(tmp_path, graded, asked):
+    # Arrange
+    (tmp_path / "data").mkdir()
+    (tmp_path / ".scitex").mkdir()
+    text = f'grades: [{{path: "{graded}", grade: confidential}}]  # by hand'
+    (tmp_path / grades.GRADES_FILE).write_text(text, encoding="utf-8")
+    # Act
+    answer = grades.set_grade(tmp_path, asked, "public", only_if_ungraded=True)
+    # Assert
+    assert (answer, read_below(tmp_path, grades.GRADES_FILE).decode()) == (None, text)
+
+
+def test_a_declared_place_counts_as_graded(tmp_path):
+    # Arrange
+    places = [grades.Place("data", "confidential")]
+    # Act
+    answer = grades.set_grade(
+        tmp_path, "data/a.pdf", "public", places=places, only_if_ungraded=True
+    )
+    # Assert
+    assert (answer, grades.rules_of(tmp_path)) == (None, ())
+
+
+@pytest.mark.parametrize("kind", [FileBusy, FileChanged])
+def test_a_refused_save_is_an_access_error_as_documented(kind):
+    # Arrange
+    others = (OSError, ValueError)
+    # Act
+    found = (issubclass(kind, AccessError), issubclass(kind, others))
+    # Assert
+    assert found == (True, False)
 
 
 # ----------------------------------------------------------------- answers
