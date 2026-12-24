@@ -37,7 +37,7 @@ def run_standalone(
 | `host` | `"127.0.0.1"` | Host to bind (use `"0.0.0.0"` for LAN access) |
 | `open_browser` | `True` | Open browser tab automatically after 1.5 s |
 | `hot_reload` | `False` | Enable Django `--reload` (file watching) |
-| `working_dir` | `None` | Sets `SCITEX_WORKING_DIR`; defaults to `cwd` |
+| `working_dir` | `None` | Sets `SCITEX_WORKING_DIR`; else its present value stays, else `cwd` |
 | `desktop` | `False` | Launch as native window via `pywebview` if installed |
 | `extra_installed_apps` | `None` | Additional Django app strings to add to `INSTALLED_APPS` |
 | `extra_staticfiles_dirs` | `None` | Additional static file directories |
@@ -111,18 +111,18 @@ print(django.conf.settings.ALLOWED_HOSTS)   # whose list did you actually get?
 If Django is unconfigured at call time, `run_standalone()` calls
 `django.conf.settings.configure()` with:
 
-- `INSTALLED_APPS`: `django.contrib.staticfiles`, `scitex_app`, `<app_module>`, `scitex_ui` (the shell — `run_standalone()` requires scitex-ui installed and raises `ScitexUiRequiredError` at startup if it is missing)
-- `ROOT_URLCONF`: `<app_module>.urls`
+- `INSTALLED_APPS`: `django.contrib.staticfiles`, `scitex_sdk.app`, `<app_module>`, `scitex_sdk.ui` (the shell), then `extra_installed_apps`
+- `ROOT_URLCONF`: `scitex_sdk.app._standalone_urls`, which adds the assistant's routes to `<app_module>.urls`
 - `STATIC_URL`: `/static/`
 - `STATICFILES_DIRS`: app's own `static/` + `_standalone_static/` shell assets
 - `DATABASES`: `{}` (no DB required for read-only apps)
 - `SECRET_KEY`: from `DJANGO_SECRET_KEY` env or `"scitex-standalone-dev-key"`
-- `DEBUG`: from `DJANGO_DEBUG` env (default `"true"`)
-
+- `DEBUG`: from `DJANGO_DEBUG` env (default `"true"`; on only for the word `true`)
 - `ALLOWED_HOSTS`: loopback, the bound `host`, and `SCITEX_ALLOWED_HOSTS` (comma-separated)
 
 Settings configure only once. Note this cuts two ways, and the second is the one
-that surprises people: calling `run_standalone()` twice is a harmless no-op, but
+that surprises people: a second `run_standalone()` keeps the first settings and
+starts a server again, but
 configuring Django *yourself* first makes the SDK's settings silently inert —
 no error, no warning, and a `serve --host` that binds fine and then 400s if your
 own `ALLOWED_HOSTS` does not include the address.
@@ -151,8 +151,7 @@ for "can these work here at all"; its two subclasses say which fix applies.
 
 ### Requirements
 
-- `django` (always required)
-- `scitex_ui` (optional, provides the workspace shell sidebar/panel)
+- `pip install 'scitex-sdk[gui]'`: Django and the workspace shell (`scitex_sdk.ui`)
 - `pywebview` (optional, only for `desktop=True`)
 
 ### Testing the `gui` command's real CLI path

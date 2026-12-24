@@ -122,8 +122,8 @@ else:
         """SciTeX App SDK — write-once interface for local + cloud apps.
 
         \b
-        Config is loaded with the SciTeX precedence chain:
-          config.yaml -> $SCITEX_APP_CONFIG -> ~/.scitex/app/config.yaml -> defaults
+        Settings come from each command's options and the environment
+        variables its --help names. No config.yaml is read.
         """
         ctx.ensure_object(dict)
         ctx.obj["as_json"] = as_json

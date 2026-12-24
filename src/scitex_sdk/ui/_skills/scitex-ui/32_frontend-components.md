@@ -74,14 +74,17 @@ export function mountMyApp(options: BridgeMountOptions): void {
   }));
 }
 
-export const unmountMyApp = unmountReactApp;
+// With the container: an app that came after this one stays mounted.
+export function unmountMyApp(container: HTMLElement): void {
+  unmountReactApp(container);
+}
 ```
 
 ---
 
 ## 2. React Components
 
-All imports from `scitex-ui/react/app/{component}`.
+All imports from `@scitex/sdk/ui/react/app/{component}`.
 
 ### DataTable
 

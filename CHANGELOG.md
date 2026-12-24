@@ -6,6 +6,20 @@ All notable changes to `scitex-sdk`.
 
 ### Fixed
 
+- A GUI starts on an IPv6 address: `scitex-sdk gui serve --host ::1`, and the
+  same for every app that uses `serve_gui` or `run_standalone`. It said that the
+  port is in use. The printed address has the brackets a browser needs.
+- `scitex-sdk --help`, `app --help` and `ui --help` no longer promise a
+  `config.yaml`. No command reads one.
+- `scitex-sdk ui lint --help` names the option `--treat-as-scitex-ui` as it is.
+- The guides for apps use `scitex-sdk app install-dev`. The old spelling
+  `dev-install` only ends with an error. The guide of the standalone mode names
+  the present modules, settings and requirements. The migration guide says what
+  to write in `INSTALLED_APPS`.
+- The guide of the React bridge shows `unmountReactApp(container)`. Without the
+  container, an app that leaves removes the app that came after it.
+- The app builder on a developer's own machine uses the whole width. An empty
+  file tree and an empty viewer stood beside the form.
 - The cloud files (`get_files` with `SCITEX_API_TOKEN`) work with SciTeX Hub. A
   JSON file was read as empty and an image as damaged bytes, writing a text was
   refused, and listing found nothing. `rename` and `copy` read the file the same

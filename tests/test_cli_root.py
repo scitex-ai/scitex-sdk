@@ -31,12 +31,12 @@ def test_root_help_shows_version_line(runner):
     assert "scitex-sdk (v" in result.output
 
 
-def test_root_help_documents_config_fallback(runner):
+def test_root_help_promises_no_config_file(runner):
     # Arrange
     # Act
     result = runner.invoke(main, ["--help"])
     # Assert
-    assert "config.yaml" in result.output
+    assert "No config.yaml is read" in result.output
 
 
 def test_root_help_recursive_lists_subcommands(runner):
