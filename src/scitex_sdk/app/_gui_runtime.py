@@ -35,6 +35,8 @@ from typing import Optional, Union
 
 from scitex_os import pid_alive
 
+from scitex_sdk._web._address import host_port
+
 PathLike = Union[str, Path]
 
 _STATE_FIELDS = ("pid", "port", "host", "project", "started_at")
@@ -129,7 +131,7 @@ def status(path: PathLike) -> dict:
     if not pid_alive(state.get("pid", -1)):
         clear_state(path)
         return {"running": False, "stale_state_cleared": True}
-    url = f"http://{state.get('host')}:{state.get('port')}"
+    url = f"http://{host_port(str(state.get('host')), state.get('port'))}"
     return {"running": True, "url": url, **{k: state.get(k) for k in _STATE_FIELDS}}
 
 

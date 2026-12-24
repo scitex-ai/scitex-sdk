@@ -22,6 +22,7 @@ from scitex_sdk.ui._linter._filter_contract import scan_filters
         '<button className="stx-filter-field__hint">Esc</button>',
         "<div data-stx-filter-field><input></div>",
         "<div data-stx-filter-field>Filter agents</div>",
+        '<div data-stx-filter-field="true"><input></div>',
         '<div class="agents-filter"><svg class="stx-filter-field__icon"></svg><input></div>',
         '<div data-stx-filter-field style="padding:20px"></div>',
     ],
@@ -51,6 +52,17 @@ def test_local_chrome_styles_are_rejected(tmp_path, source):
     findings = scan_filters(tmp_path)
     # Assert
     assert len(findings) == 1
+
+
+def test_an_empty_mount_with_a_value_is_allowed(tmp_path):
+    # Arrange
+    (tmp_path / "view.html").write_text(
+        '<div data-stx-filter-field="true" data-filter-subject="agents"></div>'
+    )
+    # Act
+    findings = scan_filters(tmp_path)
+    # Assert
+    assert findings == []
 
 
 def test_empty_mount_and_leaf_result_filtering_are_allowed(tmp_path):

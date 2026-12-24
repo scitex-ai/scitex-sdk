@@ -7,18 +7,18 @@
 Usage (standalone / local):
     from scitex_sdk.app.sdk import get_files
 
-    files = get_files("./my_project")
+    files = get_files("./my_project", backend="local")
     content = files.read("recipes/my_recipe.yaml")
     files.write("output/result.png", png_bytes)
 
 Usage (cloud, auto-detected via SCITEX_API_TOKEN):
-    files = get_files()  # routes through cloud REST API
+    files = get_files("my_app", project="my-project")
 
-Usage (remote local, via SCITEX_API_URL):
+Usage (another server, via SCITEX_API_URL):
     import os
     os.environ["SCITEX_API_TOKEN"] = "your-token"
     os.environ["SCITEX_API_URL"] = "https://scitex.ai"
-    files = get_files()  # routes to remote cloud
+    files = get_files("my_app", project="my-project")
 """
 
 from __future__ import annotations
@@ -76,8 +76,8 @@ def get_files(
 
     1. If ``backend`` is specified, use that (``local``/``filesystem`` select
        the filesystem backend; a custom name must be registered first).
-    2. If ``SCITEX_API_TOKEN`` env var is set and "cloud" backend
-       is registered, use cloud.
+    2. If ``SCITEX_API_TOKEN`` env var is set, use cloud. ``root`` is then the
+       name of the app, not a directory; ``backend="local"`` keeps it local.
     3. Otherwise, use filesystem (default).
 
     Parameters

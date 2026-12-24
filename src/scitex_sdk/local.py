@@ -29,6 +29,9 @@ class LocalProjectStorage:
     def can_write(self, project_id, request):
         return self.project_path(project_id, request) is not None
 
+    def project_role(self, project_id, request):
+        return "owner"
+
 
 class LocalProjectStore:
     def store_access(self, project_id, request):

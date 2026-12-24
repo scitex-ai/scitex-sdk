@@ -195,3 +195,12 @@ def test_the_public_name_is_declared_in_all():
 
 
 # EOF
+
+
+def test_an_ipv6_bind_is_allowed_as_a_browser_sends_it():
+    # Arrange
+    bound = "::1"
+    # Act
+    hosts = _allowed_hosts(bound)
+    # Assert
+    assert "[::1]" in hosts
