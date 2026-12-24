@@ -49,6 +49,7 @@ tags: [scitex-app-manifest-schema]
   "standalone_port": 8050,
   "frontend_type": "html",
   "mobile_layout": true,
+  "look_only": false,
 
   "dependencies": {
     "python": [],
@@ -100,6 +101,16 @@ a typo (`"mobile"`, `1`) fails at validation rather than degrading to a
 guessed mobile state at render time. Read it via `ScitexAppConfig.mobile_layout`
 (`None` / `False` / `True`). See the mobile-layout card for the SDK pane
 helpers, which land after scitex-ui extracts the real primitives from a pilot.
+
+## Only looking (optional)
+
+`look_only` (true or false, default false) is the app's promise to people who
+may see a project but not change it. With `true`, opening a page of the app
+changes nothing, and every action asks for the right to write
+(`project_access(request, write=True)`) before it does anything. The validator
+checks only that the value is a bool, so prove the promise in the app's tests
+with `scitex_sdk.testing.looking.assert_looking_changes_nothing`, which visits
+every address of the app. Read it via `ScitexAppConfig.look_only`.
 
 ## Phone apps (optional)
 

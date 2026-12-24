@@ -12,6 +12,8 @@ client code hardcoded "/" — correct standalone, silently broken embedded.
 
 from __future__ import annotations
 
+import json
+
 import django
 import pytest
 from django.conf import settings
@@ -299,3 +301,17 @@ def test_mobile_layout_true_declares_a_phone_layout(tmp_path):
     got = cfg.mobile_layout
     # Assert
     assert got is True
+
+
+@pytest.mark.parametrize(
+    "manifest, promised",
+    [({}, False), ({"look_only": False}, False), ({"look_only": "yes"}, False), ({"look_only": True}, True)],
+)
+def test_only_true_in_the_manifest_promises_look_only(tmp_path, manifest, promised):
+    # Arrange
+    cfg = _make_app_config(tmp_path, None)
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    # Act
+    got = cfg.look_only
+    # Assert
+    assert got is promised

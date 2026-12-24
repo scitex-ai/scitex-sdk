@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from scitex_sdk.app.appmaker._validate import (
     MANIFEST_REQUIRED_KEYS,
     validate_manifest,
@@ -111,6 +113,26 @@ class TestValidateManifest:
         # Assert
         # a typo must fail loud here, naming the field.
         assert any("mobile_layout" in e for e in errors)
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_look_only_is_a_bool(self, tmp_path, value):
+        # Arrange
+        data: dict = {k: "value" for k in MANIFEST_REQUIRED_KEYS}
+        write_manifest(tmp_path, {**data, "look_only": value})
+        # Act
+        errors = validate_manifest(tmp_path)
+        # Assert
+        assert errors == []
+
+    @pytest.mark.parametrize("value", ["true", 1, None])
+    def test_look_only_that_is_no_bool_is_rejected(self, tmp_path, value):
+        # Arrange
+        data: dict = {k: "value" for k in MANIFEST_REQUIRED_KEYS}
+        write_manifest(tmp_path, {**data, "look_only": value})
+        # Act
+        errors = validate_manifest(tmp_path)
+        # Assert
+        assert any("look_only" in e for e in errors)
 
     def test_opens_declaration_is_valid(self, tmp_path):
         # Arrange

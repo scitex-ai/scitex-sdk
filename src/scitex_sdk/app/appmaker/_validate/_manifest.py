@@ -129,6 +129,15 @@ def validate_manifest(app_dir: str | Path) -> list[str]:
         except ValueError as exc:
             errors.append(str(exc))
 
+    # 'look_only' is OPTIONAL (absent -> false: no promise). It is a promise
+    # about people who may only look, so only a real true or false counts.
+    if "look_only" in data and not isinstance(data["look_only"], bool):
+        errors.append(
+            f"manifest.json 'look_only' must be true or false "
+            f"(got {data['look_only']!r}). true = opening a page of the app "
+            f"changes nothing, and every action asks for the right to write."
+        )
+
     # 'mobile_layout' is OPTIONAL and TRISTATE (ADR: mobile-layout card).
     # Semantics (hub-decided 2026-09-14): absent (None) = no claim — the hub
     # keeps its existing desktop-only metadata as the fallback; False =

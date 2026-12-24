@@ -136,6 +136,16 @@ class ScitexAppConfig(AppConfig):
         return self.manifest.get("mobile_layout")
 
     @property
+    def look_only(self) -> bool:
+        """Whether the app is made for people who may only look (default: no).
+
+        ``true`` in the manifest is the app's promise that opening one of its
+        pages changes nothing and that every action asks for the right to
+        write. Any other value than ``true`` is no promise.
+        """
+        return self.manifest.get("look_only") is True
+
+    @property
     def app_scope(self) -> str:
         """The app's declared scope: ``"user"`` (default) or ``"project"``.
 
