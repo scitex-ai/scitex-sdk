@@ -53,6 +53,8 @@ All notable changes to `scitex-sdk`.
 
 ### Changed
 
+- CI: the Python and frontend checks run on GitHub's own machines when the organization
+  variable `CI_CHECKS_RUNS_ON` says so. Releases stay on our runners.
 - The guide of the files SDK says that a directory alone does not choose local
   storage when an API token is set, and how to choose it.
 
