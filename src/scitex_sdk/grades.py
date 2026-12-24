@@ -70,6 +70,8 @@ from functools import cached_property, lru_cache
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 
+from .file_versions import update_below
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -444,8 +446,8 @@ def all_public(root: Path | None, *, places=()) -> bool:
 def rules_of(root: Path) -> tuple[Rule, ...] | None:
     """The project's rules; ``None`` when its grades file is unreadable or invalid.
 
-    Parsed once per version of the file (its path, mtime and size), so a
-    listing of many files reads it once.
+    Parsed once per version of the file (its path, inode, mtime and size),
+    so a listing of many files reads it once. Two quick writes can share an mtime.
     """
     target = Path(root) / GRADES_FILE
     try:
@@ -457,11 +459,12 @@ def rules_of(root: Path) -> tuple[Rule, ...] | None:
         return None
     if not target.is_file():
         return None
-    return _rules_of_version(str(target), stat.st_mtime_ns, stat.st_size, _scale.ids)
+    version = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    return _rules_of_version(str(target), version, _scale.ids)
 
 
 @lru_cache(maxsize=256)
-def _rules_of_version(target: str, _mtime_ns: int, _size: int, _ids: tuple[str, ...]):
+def _rules_of_version(target: str, _version: tuple[int, ...], _ids: tuple[str, ...]):
     try:
         return parse(Path(target).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, GradesFileError) as exc:
@@ -749,27 +752,78 @@ def render(rules) -> str:
     )
 
 
-def set_grade(root: Path, relative: str, grade: str, *, places=()) -> str:
+def _is_graded(rules, relative: str, folder: bool) -> bool:
+    """Whether a rule decides the path, or a folder's rule would override one inside it."""
+    key = _key(relative)
+    return any(
+        rule.matches_key(key)
+        or folder
+        and (
+            rule.lies_inside(relative)
+            or not rule.exact
+            and any(sign in rule.path for sign in "*?[")
+        )
+        for rule in rules
+    )
+
+
+def set_grade(
+    root: Path,
+    relative: str,
+    grade: str,
+    *,
+    places=(),
+    only_if_ungraded: bool = False,
+) -> str | None:
     """Grade one file or folder in the project's grades file; its grade afterwards.
 
+    With ``only_if_ungraded=True`` nothing is written, and the answer is
+    ``None``, when a rule grades the path already, or one of *places* holds it.
+    A program that opens a file nobody has graded needs this: it is asked under
+    the lock, so a grade that a person sets at the same moment stays. A folder
+    counts as graded also when a rule could mean something inside it. Without
+    the argument the answer is never ``None``.
+
     The one way to grade a material looser. A host lets a person do it, not an AI.
+
+    The rules are read, changed and written under a lock, so grades that several
+    processes set at the same moment are all kept.
+
+    A caller must expect ``AccessError`` (``FileBusy`` is one, and neither an
+    ``OSError`` nor a ``ValueError``), ``CapabilityUnavailable``, ``OSError``
+    and ``GradesFileError``. After each of them the rules are as they were, so
+    the file stays as strict as it was.
 
     Raises:
         GradesFileError: the grades file does not validate (fix it first).
         ValueError: *grade* is not a grade.
+        scitex_sdk.file_versions.FileBusy: the lock was not free in time.
+        scitex_sdk.host.AccessError: ``.scitex`` or the file in it is a link.
+        scitex_sdk.host.CapabilityUnavailable: this system cannot lock.
+        OSError: the file cannot be read or written.
     """
     rank(grade)
-    target = Path(root) / GRADES_FILE
-    rules = with_rule(
-        rules_of(root), relative, grade, folder=(Path(root) / _normal(relative)).is_dir()
-    )
-    if rules is None:
+    if rules_of(root) is None:
         raise GradesFileError(f"{GRADES_FILE} does not validate; fix it first")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temp = target.with_name(f".{target.name}.write")
-    temp.write_text(render(rules), encoding="utf-8")
-    temp.replace(target)
-    return grade_of(
-        root, relative, folder=(Path(root) / _normal(relative)).is_dir(), places=places
-    )
+    folder = (Path(root) / _normal(relative)).is_dir()
+    if only_if_ungraded and any(place.holds(relative) for place in places):
+        return None
+    was_graded = False
+
+    def with_this_one(old: bytes | None) -> bytes:
+        nonlocal was_graded
+        try:
+            rules = parse((old or b"").decode("utf-8"))
+        except UnicodeDecodeError as exc:
+            raise GradesFileError(f"not UTF-8: {exc}") from exc
+        if only_if_ungraded and _is_graded(rules, relative, folder):
+            was_graded = True
+            return old  # there is a rule, so there is a file
+        return render(with_rule(rules, relative, grade, folder=folder)).encode("utf-8")
+
+    # The project folder itself may be reached through a link, as before.
+    update_below(Path(root).resolve(), GRADES_FILE, with_this_one, parents=True)
+    if was_graded:
+        return None
+    return grade_of(root, relative, folder=folder, places=places)
 
