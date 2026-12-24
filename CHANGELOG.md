@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.38] - 2026-12-24
+
 ### Added
 
 - `scitex_sdk.turns`: `with turns.pdf():` lets one thread of the process use
