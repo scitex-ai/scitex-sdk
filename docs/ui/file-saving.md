@@ -75,8 +75,9 @@ async function show(path: string) {
 }
 ```
 
-`saveNow()` is for Ctrl+S and a save button, `destroy()` for a page that goes on
-without the editor. An app without Monaco uses the parts: `SaveQueue`,
+`saveNow()` is for Ctrl+S and a save button. Before something reads the file, for
+example to make a PDF of it, wait for `settled()`. `destroy()` is for a page that
+goes on without the editor. An app without Monaco uses the parts: `SaveQueue`,
 `BrowserDrafts`, `ChangedFileLine`.
 
 Tests: `tests/browser/file-saving.spec.ts`,

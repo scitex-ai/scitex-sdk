@@ -154,6 +154,13 @@ export class FileSaving {
     }
   }
 
+  /** What was typed until now is saved, or known not to be. For "command", nothing. */
+  async settled(): Promise<void> {
+    if (!this.byItself) return;
+    this.stopTimer();
+    if (this.queue.unsaved) await this.flush();
+  }
+
   /** Ctrl+S, or the app's save button. */
   async saveNow(): Promise<void> {
     this.stopTimer();
