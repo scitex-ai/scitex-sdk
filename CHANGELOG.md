@@ -4,6 +4,19 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.38] - 2026-12-24
+
+### Added
+
+- `scitex_sdk.turns`: `with turns.pdf():` lets one thread of the process use
+  PyMuPDF at a time, in the order of arrival. PyMuPDF does not support threads,
+  so two requests that read PDFs at the same moment could end the process. Who
+  waits longer than 10 seconds gets `PdfBusy` (503); `pdf_busy_body` makes the
+  answer, in English or Japanese. A turn held longer than 5 seconds
+  leaves a warning in the log with the line that took it.
+- `scitex_sdk.testing.pdfs.pdfs_only_in_turn(package)`: a guard for an app's
+  test suite. A test fails when the app opens a PDF without the turn.
+
 ## [0.5.37] - 2026-12-24
 
 ### Added
