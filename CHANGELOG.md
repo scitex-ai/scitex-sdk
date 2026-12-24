@@ -4,7 +4,6 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
-
 ### Added
 
 - `ui/ts/app/file-saving`: an editor saves without overwriting what somebody
@@ -31,6 +30,60 @@ All notable changes to `scitex-sdk`.
   overrules a theme of the app at the next change between light and dark.
   `setupMonacoThemeObserver` and `setupMonacoTheme` return the function that
   ends it.
+
+## [0.5.39] - 2026-12-25
+
+### Added
+
+- `scitex_sdk.host.ProjectAccess` says who is asking: `role` (`"view"`,
+  `"comment"`, `"edit"`, `"manage"` or `"owner"`) and `is_guest`, an account that
+  was only invited to shared projects. Both are for what an app shows, for
+  example drafts to readers and not to guests. `can_write` stays the only answer
+  to whether somebody may write. A host gives them with the optional methods
+  `project_role` and `is_guest` of its project storage. With a host that has
+  neither, nothing changes.
+
+### Fixed
+
+- The shared filter field on a phone no longer makes Safari zoom the page. Its
+  text is 16px there, as in the project picker.
+- The button that clears the shared filter field stays under the pointer. The
+  keyboard badge changed its width at the click, and the click missed.
+- The check of filter fields also sees a mount with a value, for example
+  `data-stx-filter-field="true"`. The page mounted it, the check passed over it.
+- A GUI starts on an IPv6 address: `scitex-sdk gui serve --host ::1`, and the
+  same for every app that uses `serve_gui` or `run_standalone`. It said that the
+  port is in use. The printed address has the brackets a browser needs.
+- `scitex-sdk --help`, `app --help` and `ui --help` no longer promise a
+  `config.yaml`. No command reads one.
+- `scitex-sdk ui lint --help` names the option `--treat-as-scitex-ui` as it is.
+- The guides for apps use `scitex-sdk app install-dev`. The old spelling
+  `dev-install` only ends with an error. The guide of the standalone mode names
+  the present modules, settings and requirements. The migration guide says what
+  to write in `INSTALLED_APPS`.
+- The guide of the React bridge shows `unmountReactApp(container)`. Without the
+  container, an app that leaves removes the app that came after it.
+- The app builder on a developer's own machine uses the whole width. An empty
+  file tree and an empty viewer stood beside the form.
+- The cloud files (`get_files` with `SCITEX_API_TOKEN`) work with SciTeX Hub. A
+  JSON file was read as empty and an image as damaged bytes, writing a text was
+  refused, and listing found nothing. `rename` and `copy` read the file the same
+  way, so `rename` could leave a damaged file and delete the good one. `rename`
+  no longer writes over a file that is there, and a `#` or `?` in a name is part
+  of the name.
+- `exists` on a cloud file answers `False` only for a missing file. A refused
+  token, a server error or a lost connection is raised. It was `False` too, so a
+  program could take an existing file for a missing one.
+- The assistant sends a name of its own (`User-Agent: scitex-sdk-assistant`).
+  Some services refuse Python's standard name, for example Groq.
+- App builder: a field of the wrong type is refused with an explanation. The
+  text `"false"` for `overwrite` counted as yes and replaced the app's files.
+- The MCP tools that show a skill page show the pages that the list names.
+
+### Changed
+
+- The guide of the files SDK says that a directory alone does not choose local
+  storage when an API token is set, and how to choose it.
 
 ## [0.5.38] - 2026-12-24
 

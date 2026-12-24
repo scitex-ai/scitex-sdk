@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import scitex_logging as slogging
 import os
-from typing import Optional
+from typing import Any, Optional
 
 from ._transport import require_secure_transport
 
@@ -40,8 +40,12 @@ class PlatformClient:
         data: Optional[dict] = None,
         params: Optional[dict] = None,
         files: Optional[dict] = None,
-    ) -> dict:
-        """Make authenticated HTTP request to Platform API."""
+        raw: bool = False,
+    ) -> Any:
+        """Make authenticated HTTP request to Platform API.
+
+        Returns the decoded JSON, or with ``raw=True`` the bytes as they came.
+        """
         try:
             import requests
         except ImportError as exc:
@@ -75,6 +79,8 @@ class PlatformClient:
 
         resp.raise_for_status()
 
+        if raw:
+            return resp.content
         try:
             return resp.json()
         except json.JSONDecodeError:

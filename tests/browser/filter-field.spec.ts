@@ -61,7 +61,19 @@ for (const theme of ["light", "dark"]) {
       expect(geometry.iconBeforeInput).toBe(true);
       expect(geometry.hintRight).toBeLessThanOrEqual(geometry.right);
       expect(geometry.hintOpacity).toBe("0.6");
-      expect(geometry.font).toBe("14px");
+      expect(geometry.font).toBe(width < 768 ? "16px" : "14px");
+    });
+    test(`one click on the clear button clears: ${theme}/${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await mount(page, theme);
+      const input = page.locator("#filter");
+      await input.fill("worker");
+      await input.blur();
+      const box = (await input.boundingBox())!;
+      await page.mouse.move(box.x + box.width - 6, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(input).toHaveValue("");
     });
   }
 }

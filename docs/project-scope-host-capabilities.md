@@ -55,6 +55,33 @@ force. Standalone endpoints serving this widget should use
 `scoped_project_listing_view`, which retains legacy providers while advertising
 supported tagged scope.
 
+## Who is asking
+
+`project_access(request)` tells an app three things about the person:
+
+| Field | What it says | What it is for |
+| --- | --- | --- |
+| `can_write` | may change the project | the only answer to "may this be written?" |
+| `role` | `"view"`, `"comment"`, `"edit"`, `"manage"` or `"owner"` | what the app shows |
+| `is_guest` | the account was only invited to shared projects | what the app shows |
+
+An app may show a guest the published articles only, and a reader the drafts too:
+
+```python
+project = project_access(request)
+articles = published if project.is_guest else published + drafts
+```
+
+A guest can have the role `"edit"`, so ask `can_write` before writing, never the
+role: `project_access(request, write=True)` does it.
+
+A host gives both through its `SCITEX_PROJECT_STORAGE` with two methods,
+`project_role(project_id, request)` and `is_guest(request)`. Both are optional.
+Without them `role` is `"view"` and `is_guest` is `False`, also for somebody who
+may write. A role the SDK does not know becomes `"view"`. When a method fails,
+the app gets `CapabilityUnavailable`, as when `can_write` fails. On a developer's
+own machine the role is `"owner"`.
+
 ## Files in a project
 
 A project belongs to its user, whose own programs may change it while an app

@@ -28,6 +28,8 @@ from pathlib import Path
 
 import click
 
+from ._web._address import host_port
+
 PACKAGE = "scitex-sdk"
 
 
@@ -98,9 +100,8 @@ def main(
 ) -> None:
     """scitex-sdk (vX.Y.Z) — app contract + UI shell + SciTeX SDK wizard.
 
-    Config is loaded per component group with the SciTeX precedence chain:
-    config.yaml -> $SCITEX_<GROUP>_CONFIG -> ~/.scitex/<group>/config.yaml
-    -> defaults (see `scitex-sdk app --help` and `scitex-sdk ui --help`).
+    Settings come from each command's options and the environment variables
+    its --help names. No config.yaml is read.
     """
     ctx.ensure_object(dict)
     ctx.obj["json"] = as_json
@@ -187,7 +188,7 @@ def gui_serve(
     if dry_run:
         payload = {"would_serve": True, "host": host, "port": port, "force": force}
         click.echo(
-            json.dumps(payload) if as_json else f"Would serve at http://{host}:{port}"
+            json.dumps(payload) if as_json else f"Would serve at http://{host_port(host, port)}"
         )
         return
     try:
@@ -237,7 +238,7 @@ def gui_open(
     if dry_run:
         payload = {"would_open": True, "host": host, "port": port}
         click.echo(
-            json.dumps(payload) if as_json else f"Would open http://{host}:{port}"
+            json.dumps(payload) if as_json else f"Would open http://{host_port(host, port)}"
         )
         return
     current = _gui_status()

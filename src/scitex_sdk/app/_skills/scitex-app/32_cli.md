@@ -1,13 +1,13 @@
 ---
 description: |
   [TOPIC] CLI Reference
-  [DETAILS] scitex-sdk app CLI — file operations, app lifecycle (init/validate/dev-install/submit), MCP server, and Python API introspection..
+  [DETAILS] scitex-sdk app CLI — file operations, app lifecycle (init/validate/install-dev/submit), MCP server, and Python API introspection..
 tags: [scitex-app-cli]
 ---
 
 # CLI Reference
 
-Entry point: `scitex-app` (installed via `pip install scitex-sdk[gui,chat,mcp,cli]`)
+Entry point: `scitex-sdk app` (installed via `pip install scitex-sdk[gui,chat,mcp,cli]`)
 
 `click` and `rich` are base dependencies, always installed. For chat/cloud/django/mcp features: `pip install scitex-sdk[gui,chat,mcp,cli]`.
 

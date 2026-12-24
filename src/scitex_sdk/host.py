@@ -76,12 +76,30 @@ class StorageBudget:
         return max(0, self.quota_bytes - self.used_bytes)
 
 
+#: What somebody is in a project, from the least to the most.
+PROJECT_ROLES = ("view", "comment", "edit", "manage", "owner")
+
+
 @dataclass(frozen=True)
 class ProjectAccess:
+    """One project, as the person who asks may use it.
+
+    ``can_write`` alone decides about writing. ``role`` (one of
+    :data:`PROJECT_ROLES`) and ``is_guest`` (an account that was only invited
+    to shared projects) are for what an app shows. A role the SDK does not know
+    is ``"view"``.
+    """
+
     id: str
     name: str
     root: Path = field(repr=False)
     can_write: bool = False
+    role: str = "view"
+    is_guest: bool = False
+
+    def __post_init__(self) -> None:
+        if self.role not in PROJECT_ROLES:
+            object.__setattr__(self, "role", "view")
 
     def path(self, relative: str) -> Path:
         root = self.root.resolve()
@@ -211,7 +229,20 @@ def project_access(
     can_write = _can_write()
     if write and not can_write:
         raise AccessError("Write access required", 403)
-    return ProjectAccess(project.id, project.name, Path(root).resolve(), can_write)
+    # Optional in a host: one from before these methods says nothing, so the
+    # fields keep their defaults. A method that fails is not taken for a "no",
+    # or a guest would be shown what is meant for members.
+    shown = {}
+    try:
+        if hasattr(storage, "project_role"):
+            shown["role"] = storage.project_role(project.id, request)
+        if hasattr(storage, "is_guest"):
+            shown["is_guest"] = bool(storage.is_guest(request))
+    except Exception as exc:
+        raise CapabilityUnavailable("Project role is unavailable") from exc
+    return ProjectAccess(
+        project.id, project.name, Path(root).resolve(), can_write, **shown
+    )
 
 
 def store_access(request, project_id: str) -> StoreAccess:
@@ -407,6 +438,7 @@ __all__ = [
     "AccessError",
     "CapabilityUnavailable",
     "DownloadLink",
+    "PROJECT_ROLES",
     "ProjectAccess",
     "ProjectNotFound",
     "StorageBudget",
