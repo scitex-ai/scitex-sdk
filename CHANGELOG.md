@@ -16,6 +16,8 @@ All notable changes to `scitex-sdk`.
   `dev-install` only ends with an error. The guide of the standalone mode names
   the present modules, settings and requirements. The migration guide says what
   to write in `INSTALLED_APPS`.
+- The guide of the React bridge shows `unmountReactApp(container)`. Without the
+  container, an app that leaves removes the app that came after it.
 - The app builder on a developer's own machine uses the whole width. An empty
   file tree and an empty viewer stood beside the form.
 
