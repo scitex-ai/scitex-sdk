@@ -5,6 +5,18 @@ All notable changes to `scitex-sdk`.
 ## [Unreleased]
 
 
+### Added
+
+- `ui/ts/app/file-saving`: an editor saves without overwriting what somebody
+  else changed meanwhile. A line above the text says who changed the file and
+  offers to compare, to keep a copy or to take the other text, and unsaved text
+  stays in the browser per account. For apps that save while typing and apps
+  that save on command. English and Japanese. See `docs/ui/file-saving.md`.
+- `MonacoDiffEditor` takes `theme: null` and then leaves the theme of the page
+  as it is.
+- `scitex_sdk.host.person_word(user)`: an opaque word for one account, for what
+  a page keeps in the browser.
+
 ### Fixed
 
 - `MonacoDiffEditor` shows the differences. They were never computed in a

@@ -102,6 +102,10 @@ reads the newest state, changes and writes it under the same lock. The lock is
 `flock` on the file's folder: on a network file system it may keep apart only
 the processes of one machine.
 
+In the page, `FileSaving` does the other half (`docs/ui/file-saving.md`).
+`person_word(user)` gives the word under which it keeps unsaved text in the
+browser.
+
 Prove it for the app's own addresses with
 `scitex_sdk.testing.saving.assert_second_save_is_refused`.
 

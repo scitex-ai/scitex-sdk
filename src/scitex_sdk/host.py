@@ -134,6 +134,28 @@ def authenticated_user(request):
     return _provider("SCITEX_API_AUTHENTICATOR")(request)
 
 
+# Part of the names of texts that browsers already keep: changing it hides them.
+_PERSON_WORD_SALT = "scitex_writer.unsaved-text"
+
+
+def person_word(user) -> str:
+    """An opaque word for one account, the same on every visit.
+
+    A page keeps unsaved text in the browser under it, so that two people who
+    share a browser never see each other's. ``"local"`` when the app runs alone,
+    without accounts. Empty for a visitor without an account: the page then
+    keeps nothing.
+    """
+    if not is_hosted():
+        return "local"
+    key = getattr(user, "pk", None)
+    if key is None:
+        return ""
+    from django.utils.crypto import salted_hmac
+
+    return salted_hmac(_PERSON_WORD_SALT, str(key)).hexdigest()
+
+
 def project_access(
     request, *, write: bool = False, remember: bool = True
 ) -> ProjectAccess:
@@ -393,6 +415,7 @@ __all__ = [
     "authenticated_user",
     "download_link",
     "is_hosted",
+    "person_word",
     "project_access",
     "require_storage_write",
     "storage_budget",

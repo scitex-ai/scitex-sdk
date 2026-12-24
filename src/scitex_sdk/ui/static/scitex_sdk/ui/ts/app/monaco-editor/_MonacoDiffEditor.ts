@@ -37,8 +37,8 @@ export class MonacoDiffEditor extends BaseComponent<MonacoDiffEditorConfig> {
     const monaco = this.monacoInstance;
 
     initializeMonacoThemes(monaco);
-    this.stopTheme = setupMonacoThemeObserver(monaco);
-
+    const keepTheme = this.config.theme === null;
+    if (!keepTheme) this.stopTheme = setupMonacoThemeObserver(monaco);
     const theme = this.config.theme || getThemeForMode(getCurrentThemeMode());
 
     // Auto-detect language from filePath when language is not explicitly set
@@ -57,7 +57,7 @@ export class MonacoDiffEditor extends BaseComponent<MonacoDiffEditorConfig> {
       fontSize: MONACO_EDITOR_DEFAULTS.fontSize,
       fontFamily: MONACO_EDITOR_DEFAULTS.fontFamily,
       readOnly: this.config.readOnly ?? true,
-      theme,
+      ...(keepTheme ? {} : { theme }),
       renderSideBySide: this.config.renderSideBySide ?? true,
       scrollBeyondLastLine: false,
       minimap: { enabled: false },

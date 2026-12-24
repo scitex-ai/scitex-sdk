@@ -102,6 +102,14 @@ test("a comparison does not overrule the app's own theme, open or closed", async
   expect(await background(page, "#one")).toBe("rgb(221, 238, 255)");
 });
 
+test("a comparison can leave the theme of the page as it is", async ({ page }) => {
+  await mount(page);
+  await appWithOwnTheme(page);
+  await setMode(page, "dark");
+  await compare(page, "two", { theme: null });
+  expect(await background(page, "#one")).toBe("rgb(0, 17, 34)");
+});
+
 test("editors follow the page's theme until the last one is destroyed", async ({ page }) => {
   await mount(page);
   await page.evaluate(async () => {
