@@ -53,6 +53,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional, Union
 
+from ._sentences import in_language
 from .files_below import (
     _FILE,
     _FOLDER,
@@ -290,12 +291,7 @@ _SENTENCES = {
 
 def _sentence(which: str, language: str | None) -> str:
     """The sentence in ``language``, else in the one active for this request."""
-    if language is None:
-        from .app.i18n import SUPPORTED_LANGUAGES, _host_language
-
-        language = _host_language(None, dict(SUPPORTED_LANGUAGES)) or "en"
-    english, japanese = _SENTENCES[which]
-    return japanese if language.lower().startswith("ja") else english
+    return in_language(*_SENTENCES[which], language)
 
 
 def file_changed_body(
