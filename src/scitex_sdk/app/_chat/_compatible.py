@@ -11,6 +11,11 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from ._destination import ChatDestination
 
 
+#: Some services in front of a model server refuse urllib's own name
+#: (``Python-urllib/x.y``), for example Groq with "error code: 1010".
+USER_AGENT = "scitex-sdk-assistant"
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -36,7 +41,11 @@ class _ConfiguredChatBackend:
             "temperature": temperature,
             "stream": True,
         }
-        headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream",
+            "User-Agent": USER_AGENT,
+        }
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         request = Request(

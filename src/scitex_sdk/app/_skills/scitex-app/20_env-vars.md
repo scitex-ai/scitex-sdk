@@ -31,7 +31,7 @@ export SCITEX_WORKING_DIR=/home/user/projects
 
 A token is sent only over `https://`, or over `http://` to localhost. Any other `http://` URL is refused before the request unless `SCITEX_ALLOW_INSECURE_HTTP=1`.
 
-`SCITEX_API_TOKEN` is the trigger for automatic cloud backend selection in `get_files()`. When set, `get_files()` routes to the cloud backend instead of the local filesystem.
+`SCITEX_API_TOKEN` is the trigger for automatic cloud backend selection in `get_files()`. When set, `get_files()` routes to the cloud backend instead of the local filesystem, also when it is given a directory. `get_files(path, backend="local")` stays on this machine. The MCP file tools are local unless called with `backend="cloud"`.
 
 ```bash
 export SCITEX_API_TOKEN="eyJhbGci..."
@@ -79,7 +79,7 @@ are configured. Other applications' provider keys do not configure chat.
 
 ### Local development (default)
 
-No environment variables needed. `get_files("./project")` uses local filesystem.
+No environment variables needed. `get_files("./project")` uses the local filesystem while `SCITEX_API_TOKEN` is not set.
 
 ### Cloud-connected development
 
@@ -88,7 +88,7 @@ export SCITEX_API_TOKEN="your-jwt-token"
 export SCITEX_API_URL="https://scitex.ai"
 ```
 
-Then `get_files()` (no arguments) routes through the cloud REST API.
+Then `get_files("my_app", project="my-project")` routes through the cloud REST API.
 
 ### Remote local server
 

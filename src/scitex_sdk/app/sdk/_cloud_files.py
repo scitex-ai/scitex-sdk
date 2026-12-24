@@ -13,9 +13,16 @@ REST endpoints:
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Union
+from contextlib import contextmanager
+from typing import Any, Iterator, List, Optional, Union
+from urllib.parse import quote
 
 from ._client import get_client
+
+
+def _endpoint(app: str, file_path: str = "") -> str:
+    """The address of a file. A ``#`` or ``?`` in a name stays in the name."""
+    return f"/platform/api/files/{quote(app, safe='')}/{quote(file_path)}"
 
 
 def list_files(
@@ -31,23 +38,25 @@ def list_files(
     if project:
         params["project"] = project
     if extensions:
-        params["extensions"] = extensions
-
-    endpoint = f"/platform/api/files/{app}/"
-    if path:
-        endpoint = f"/platform/api/files/{app}/{path}"
-    return client.request("GET", endpoint, params=params)
+        params["ext"] = extensions
+    return client.request("GET", _endpoint(app, path), params=params)
 
 
-def download(app: str, file_path: str, *, project: Optional[str] = None) -> dict:
-    """Download a file from the vault."""
+def _download_bytes(
+    app: str, file_path: str, *, project: Optional[str] = None
+) -> bytes:
+    """The bytes of a file, whatever its type."""
     client = get_client()
     params: dict[str, Any] = {}
     if project:
         params["project"] = project
-    return client.request(
-        "GET", f"/platform/api/files/{app}/{file_path}", params=params
-    )
+    return client.request("GET", _endpoint(app, file_path), params=params, raw=True)
+
+
+def download(app: str, file_path: str, *, project: Optional[str] = None) -> dict:
+    """Download a text file from the vault as ``{"content": text}``."""
+    content = _download_bytes(app, file_path, project=project)
+    return {"content": content.decode("utf-8", errors="replace")}
 
 
 def upload(
@@ -63,16 +72,10 @@ def upload(
     if project:
         data["project"] = project
 
-    if isinstance(content, bytes):
-        files = {"file": (file_path.split("/")[-1], content)}
-        return client.request(
-            "POST", f"/platform/api/files/{app}/{file_path}", data=data, files=files
-        )
-    else:
-        data["content"] = content
-        return client.request(
-            "POST", f"/platform/api/files/{app}/{file_path}", data=data
-        )
+    if isinstance(content, str):
+        content = content.encode("utf-8")
+    files = {"file": (file_path.split("/")[-1], content)}
+    return client.request("POST", _endpoint(app, file_path), data=data, files=files)
 
 
 def delete(app: str, file_path: str, *, project: Optional[str] = None) -> dict:
@@ -81,9 +84,20 @@ def delete(app: str, file_path: str, *, project: Optional[str] = None) -> dict:
     params: dict[str, Any] = {}
     if project:
         params["project"] = project
-    return client.request(
-        "DELETE", f"/platform/api/files/{app}/{file_path}", params=params
-    )
+    return client.request("DELETE", _endpoint(app, file_path), params=params)
+
+
+@contextmanager
+def _missing_is_file_not_found(path: str) -> Iterator[None]:
+    """HTTP 404 as ``FileNotFoundError``; every other error stays as it is."""
+    try:
+        yield
+    except Exception as exc:
+        # `is None`, because an error answer of requests counts as false.
+        response = getattr(exc, "response", None)
+        if response is None or response.status_code != 404:
+            raise
+        raise FileNotFoundError(f"File not found: {path!r}") from exc
 
 
 class CloudFilesBackend:
@@ -103,13 +117,9 @@ class CloudFilesBackend:
 
     def read(self, path: str, *, binary: bool = False) -> Union[str, bytes]:
         """Read file content via REST API."""
-        result = download(self._app, path, project=self._project)
-        content = result.get("content", "")
-        if binary and isinstance(content, str):
-            import base64
-
-            return base64.b64decode(content)
-        return content
+        with _missing_is_file_not_found(path):
+            content = _download_bytes(self._app, path, project=self._project)
+        return content if binary else content.decode("utf-8")
 
     def write(self, path: str, content: Union[str, bytes]) -> None:
         """Write content to a file via REST API."""
@@ -126,25 +136,32 @@ class CloudFilesBackend:
         result = list_files(
             self._app, path=directory, project=self._project, extensions=ext_str
         )
-        return result.get("files", [])
+        return [
+            entry["path"] for entry in result["entries"] if entry["type"] == "file"
+        ]
 
     def exists(self, path: str) -> bool:
-        """Check if a file exists via REST API."""
+        """Whether a file exists.
+
+        Only HTTP 404 means "no". A refused token, a server error or a lost
+        connection is raised, so that nobody takes it for a missing file.
+        """
         try:
-            download(self._app, path, project=self._project)
-            return True
-        except Exception:
+            self.read(path, binary=True)
+        except FileNotFoundError:
             return False
+        return True
 
     def delete(self, path: str) -> None:
         """Delete a file via REST API."""
-        result = delete(self._app, path, project=self._project)
-        if not result.get("success", True):
-            raise FileNotFoundError(f"File not found: {path!r}")
+        with _missing_is_file_not_found(path):
+            delete(self._app, path, project=self._project)
 
     def rename(self, old_path: str, new_path: str) -> None:
         """Rename/move a file via download+upload+delete."""
         content = self.read(old_path, binary=True)
+        if self.exists(new_path):
+            raise FileExistsError(f"File already exists: {new_path!r}")
         self.write(new_path, content)
         self.delete(old_path)
 

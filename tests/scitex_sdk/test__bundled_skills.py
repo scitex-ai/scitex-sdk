@@ -94,3 +94,36 @@ def test_bundled_sdk_names_match_existing_root_cli_catalog():
     )
     # Assert
     assert (result.exit_code, observed) == (0, expected)
+
+
+def _skill_tool(component):
+    import importlib
+
+    module = importlib.import_module("scitex_sdk." + component + "._mcp.server")
+    return getattr(module, component + "_skills_get")
+
+
+@pytest.mark.parametrize("component", ["app", "ui"])
+def test_mcp_reads_every_listed_page(component):
+    # Arrange
+    tool = _skill_tool(component)
+    names = list_bundled_skills()["scitex-" + component] + ["SKILL"]
+    # Act
+    failed = [name for name in names if not json.loads(tool(name))["success"]]
+    # Assert
+    assert failed == []
+
+
+@pytest.mark.parametrize("component", ["app", "ui"])
+@pytest.mark.parametrize("absolute", [True, False])
+def test_mcp_reads_only_listed_pages(component, absolute, tmp_path):
+    # Arrange
+    page = tmp_path / "notes.md"
+    page.write_text("not a skill page")
+    name = str(page.with_suffix(""))
+    if not absolute:
+        name = "../" * 40 + name.lstrip("/")
+    # Act
+    answer = json.loads(_skill_tool(component)(name))
+    # Assert
+    assert answer["success"] is False

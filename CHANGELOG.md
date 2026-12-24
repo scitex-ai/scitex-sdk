@@ -20,6 +20,25 @@ All notable changes to `scitex-sdk`.
   container, an app that leaves removes the app that came after it.
 - The app builder on a developer's own machine uses the whole width. An empty
   file tree and an empty viewer stood beside the form.
+- The cloud files (`get_files` with `SCITEX_API_TOKEN`) work with SciTeX Hub. A
+  JSON file was read as empty and an image as damaged bytes, writing a text was
+  refused, and listing found nothing. `rename` and `copy` read the file the same
+  way, so `rename` could leave a damaged file and delete the good one. `rename`
+  no longer writes over a file that is there, and a `#` or `?` in a name is part
+  of the name.
+- `exists` on a cloud file answers `False` only for a missing file. A refused
+  token, a server error or a lost connection is raised. It was `False` too, so a
+  program could take an existing file for a missing one.
+- The assistant sends a name of its own (`User-Agent: scitex-sdk-assistant`).
+  Some services refuse Python's standard name, for example Groq.
+- App builder: a field of the wrong type is refused with an explanation. The
+  text `"false"` for `overwrite` counted as yes and replaced the app's files.
+- The MCP tools that show a skill page show the pages that the list names.
+
+### Changed
+
+- The guide of the files SDK says that a directory alone does not choose local
+  storage when an API token is set, and how to choose it.
 
 ## [0.5.38] - 2026-12-24
 
