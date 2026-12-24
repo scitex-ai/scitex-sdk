@@ -16,7 +16,7 @@ export type {
 export { LANGUAGE_MAP, detectLanguage } from "./types";
 
 // Defaults
-export { MONACO_EDITOR_DEFAULTS } from "./_MonacoDefaults";
+export { MONACO_EDITOR_DEFAULTS, MONACO_QUIET_OPTIONS } from "./_MonacoDefaults";
 
 // Theme
 export {

@@ -78,6 +78,22 @@
         "--expanded"
       ]
     },
+    "stx-app-file-saving": {
+      "elements": [
+        "__buttons",
+        "__compare",
+        "__compare-actions",
+        "__compare-editor",
+        "__compare-head",
+        "__compare-names",
+        "__line",
+        "__question",
+        "__words"
+      ],
+      "modifiers": [
+        "--choice"
+      ]
+    },
     "stx-app-file-tabs": {
       "elements": [
         "__close",

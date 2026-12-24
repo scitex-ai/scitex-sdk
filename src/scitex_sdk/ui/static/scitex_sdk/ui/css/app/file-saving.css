@@ -1,0 +1,150 @@
+/* =============================================================================
+ * SciTeX App — File Saving
+ * =============================================================================
+ * Prefix: stx-app-file-saving
+ * The line "this file was changed somewhere else" above an editor, and the
+ * window that compares the two texts. Colours: the app's own names first.
+ * ============================================================================= */
+
+.stx-app-file-saving__line {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary, #333333);
+  background: var(--bg-secondary, var(--workspace-bg-secondary, #f6f5f3));
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+  border-left: 4px solid var(--accent, var(--workspace-icon-primary, #1f3a5f));
+}
+
+.stx-app-file-saving__line[hidden] {
+  display: none;
+}
+
+.stx-app-file-saving__line--choice {
+  border-left-color: var(--warning, #d97706);
+}
+
+.stx-app-file-saving__words {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+}
+
+.stx-app-file-saving__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stx-app-file-saving__question {
+  font-weight: 600;
+}
+
+/* Without weight: an app's own `.btn` wins wherever there is one. */
+:where(.stx-app-file-saving__btn) {
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-primary, #333333);
+  background: var(--workspace-bg-primary, #ffffff);
+  border: 1px solid var(--border-color, #d0d7de);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.stx-app-file-saving__compare {
+  width: calc(100vw - 32px);
+  max-width: 1400px;
+  height: calc(100dvh - 32px);
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  color: var(--text-primary, #333333);
+  background: var(--bg-primary, var(--workspace-bg-primary, #ffffff));
+  border: 1px solid var(--border-color, #d0d7de);
+  border-radius: 8px;
+}
+
+.stx-app-file-saving__compare[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.stx-app-file-saving__compare::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.stx-app-file-saving__compare-head {
+  padding: 12px 16px 8px;
+}
+
+.stx-app-file-saving__compare-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.stx-app-file-saving__compare-head p {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--text-secondary, #4a4a4a);
+}
+
+.stx-app-file-saving__compare-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stx-app-file-saving__compare-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-top: 1px solid var(--border-color, #d0d7de);
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+}
+
+.stx-app-file-saving__compare-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+}
+
+@media (max-width: 768px) {
+  .stx-app-file-saving__buttons {
+    flex: 1 1 100%;
+  }
+
+  .stx-app-file-saving__line .stx-app-file-saving__btn,
+  .stx-app-file-saving__compare-actions .stx-app-file-saving__btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  .stx-app-file-saving__question {
+    flex: 1 1 100%;
+  }
+
+  .stx-app-file-saving__compare {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* The texts are one below the other here, and so are their names. */
+  .stx-app-file-saving__compare-names {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

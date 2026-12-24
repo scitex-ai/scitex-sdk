@@ -104,20 +104,51 @@ export function getCurrentThemeMode(): "dark" | "light" {
     : "light";
 }
 
-export function setupMonacoThemeObserver(monaco: any): void {
-  const observer = new MutationObserver(() => {
-    const theme = getThemeForMode(getCurrentThemeMode());
-    monaco.editor.setTheme(theme);
-  });
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
-  });
+/** The one theme observer of each Monaco, and how many editors need it. */
+const themeObservers = new WeakMap<
+  object,
+  { observer: MutationObserver; users: number }
+>();
+
+/**
+ * Follow the document's data-theme. Returns the function that ends it.
+ *
+ * Monaco has one theme for all editors, so all of them share one observer. A
+ * second one, added by an editor that is opened later, would come after an
+ * app's own observer and overrule the theme the app has just set.
+ */
+export function setupMonacoThemeObserver(monaco: any): () => void {
+  let shared = themeObservers.get(monaco);
+  if (!shared) {
+    const observer = new MutationObserver(() => {
+      const theme = getThemeForMode(getCurrentThemeMode());
+      monaco.editor.setTheme(theme);
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    shared = { observer, users: 0 };
+    themeObservers.set(monaco, shared);
+  }
+  const used = shared;
+  used.users += 1;
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    used.users -= 1;
+    if (used.users > 0) return;
+    used.observer.disconnect();
+    themeObservers.delete(monaco);
+  };
 }
 
-export function setupMonacoTheme(monaco: any): void {
+/** Returns the function that ends following the document's theme. */
+export function setupMonacoTheme(monaco: any): () => void {
   initializeMonacoThemes(monaco);
-  setupMonacoThemeObserver(monaco);
+  const stop = setupMonacoThemeObserver(monaco);
   const theme = getThemeForMode(getCurrentThemeMode());
   monaco.editor.setTheme(theme);
+  return stop;
 }
