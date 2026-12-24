@@ -12,6 +12,8 @@ All notable changes to `scitex-sdk`.
   waits longer than 10 seconds gets `PdfBusy` (503); `pdf_busy_body` makes the
   answer, in English or Japanese. A turn held longer than 5 seconds
   leaves a warning in the log with the line that took it.
+- `scitex_sdk.testing.pdfs.pdfs_only_in_turn(package)`: a guard for an app's
+  test suite. A test fails when the app opens a PDF without the turn.
 
 ## [0.5.37] - 2026-12-24
 

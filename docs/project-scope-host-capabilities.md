@@ -140,6 +140,8 @@ except turns.PdfBusy as busy:         # 503, not free within 10 s
 - In async code run the whole function in a worker thread
   (`asyncio.to_thread`, or `sync_to_async(..., thread_sensitive=False)`) and
   never `await` inside the block.
+- `scitex_sdk.testing.pdfs.pdfs_only_in_turn("my_app")`, in a fixture for the
+  whole test suite, fails a test when the app opens a PDF without the turn.
 
 ## The app builder in a host
 
