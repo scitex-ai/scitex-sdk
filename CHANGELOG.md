@@ -16,6 +16,12 @@ All notable changes to `scitex-sdk`.
 
 ### Fixed
 
+- The shared filter field on a phone no longer makes Safari zoom the page. Its
+  text is 16px there, as in the project picker.
+- The button that clears the shared filter field stays under the pointer. The
+  keyboard badge changed its width at the click, and the click missed.
+- The check of filter fields also sees a mount with a value, for example
+  `data-stx-filter-field="true"`. The page mounted it, the check passed over it.
 - A GUI starts on an IPv6 address: `scitex-sdk gui serve --host ::1`, and the
   same for every app that uses `serve_gui` or `run_standalone`. It said that the
   port is in use. The printed address has the brackets a browser needs.
