@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.39] - 2026-12-25
+
 ### Added
 
 - A new app gets `frame.html`: the page a Hub shows for a private app, in a
