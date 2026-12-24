@@ -19,6 +19,8 @@ from typing import Optional
 
 import scitex_logging as slogging
 
+from scitex_sdk._web._address import host_port, url_host
+
 log = slogging.getLogger(__name__)
 
 
@@ -113,7 +115,7 @@ def run_standalone(
     django.setup()
     _mount_standalone_assistant()
 
-    url = f"http://{host}:{port}/"
+    url = f"http://{host_port(host, port)}/"
 
     if open_browser and not desktop:
         threading.Timer(1.5, webbrowser.open, args=[url]).start()
@@ -282,7 +284,7 @@ def _allowed_hosts(host: str, extra_hosts: str = "") -> list[str]:
     # base list, so `--host 0.0.0.0` used to contribute nothing, and a request
     # carrying the real interface address in its Host header was refused with
     # 400 (measured 2026-09-02 by scholar on 1.9.0 and by figrecipe on 0.34.6).
-    for contributed in hosts_to_allow(host):
+    for contributed in map(url_host, hosts_to_allow(host)):
         if contributed not in hosts:
             hosts.append(contributed)
     hosts.extend(h.strip() for h in extra_hosts.split(",") if h.strip())
@@ -559,7 +561,7 @@ def _run_server(host: str, port: int, hot_reload: bool) -> None:
     noreload = [] if hot_reload else ["--noreload"]
     # This launcher is a development server, including when DEBUG is false.
     # Use Django's explicit staticfiles option rather than forcing debug mode.
-    call_command("runserver", f"{host}:{port}", "--insecure", *noreload)
+    call_command("runserver", host_port(host, port), "--insecure", *noreload)
 
 
 # EOF

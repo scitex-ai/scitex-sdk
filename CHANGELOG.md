@@ -4,6 +4,21 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- A GUI starts on an IPv6 address: `scitex-sdk gui serve --host ::1`, and the
+  same for every app that uses `serve_gui` or `run_standalone`. It said that the
+  port is in use. The printed address has the brackets a browser needs.
+- `scitex-sdk --help`, `app --help` and `ui --help` no longer promise a
+  `config.yaml`. No command reads one.
+- `scitex-sdk ui lint --help` names the option `--treat-as-scitex-ui` as it is.
+- The guides for apps use `scitex-sdk app install-dev`. The old spelling
+  `dev-install` only ends with an error. The guide of the standalone mode names
+  the present modules, settings and requirements. The migration guide says what
+  to write in `INSTALLED_APPS`.
+- The app builder on a developer's own machine uses the whole width. An empty
+  file tree and an empty viewer stood beside the form.
+
 ## [0.5.38] - 2026-12-24
 
 ### Added

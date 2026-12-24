@@ -62,6 +62,15 @@ def test_index_renders_wizard(client):
     assert response.status_code == 200
 
 
+def test_index_leaves_no_room_for_panes_it_does_not_use(client):
+    # Arrange
+    panes = ("ws-worktree-pane ws-pane-unused", "ws-viewer-pane ws-pane-unused")
+    # Act
+    html = client.get("/").content.decode()
+    # Assert
+    assert [pane in html for pane in panes] == [True, True]
+
+
 def test_index_lists_starter_cards(client):
     # Arrange
     # Act

@@ -3,7 +3,7 @@
 """Tests for `scitex-sdk gui` (Click CliRunner, no server started).
 
 One assert per test. State isolation uses the documented env-var
-channel (SCITEX_SDK_GUI_STATE), not mocks — the sanctioned path for
+channel (``state_path_env_var``), not mocks — the sanctioned path for
 driving the real CLI without touching the developer's runtime state.
 """
 
@@ -17,7 +17,10 @@ import pytest
 click = pytest.importorskip("click")
 from click.testing import CliRunner
 
-from scitex_sdk.cli import main
+from scitex_sdk.app._gui_runtime import state_path_env_var, write_state
+from scitex_sdk.cli import PACKAGE, main
+
+STATE = state_path_env_var(PACKAGE)
 
 
 @pytest.fixture
@@ -29,15 +32,15 @@ def runner():
 @pytest.fixture
 def isolated_state(tmp_path):
     # Arrange — real env-var swap (NM002-compliant), not monkeypatch.
-    original = os.environ.get("SCITEX_SDK_GUI_STATE")
-    os.environ["SCITEX_SDK_GUI_STATE"] = str(tmp_path / "gui.json")
+    original = os.environ.get(STATE)
+    os.environ[STATE] = str(tmp_path / "gui.json")
     try:
         yield tmp_path / "gui.json"
     finally:
         if original is None:
-            os.environ.pop("SCITEX_SDK_GUI_STATE", None)
+            os.environ.pop(STATE, None)
         else:
-            os.environ["SCITEX_SDK_GUI_STATE"] = original
+            os.environ[STATE] = original
 
 
 def test_gui_help_exit_code_is_zero(runner):
@@ -124,3 +127,22 @@ def test_gui_refuses_remote_bind(runner):
     assert result.exit_code != 0
 
 # EOF
+
+
+def test_gui_status_reads_the_isolated_state(runner, isolated_state):
+    # Arrange
+    write_state(os.getpid(), 31399, "::1", "/tmp", isolated_state)
+    # Act
+    result = runner.invoke(main, ["gui", "status", "--json"])
+    # Assert
+    assert json.loads(result.output)["url"] == "http://[::1]:31399"
+
+
+@pytest.mark.parametrize("verb", ["serve", "open"])
+def test_gui_dry_run_writes_an_ipv6_address_in_brackets(runner, verb):
+    # Arrange
+    command = ["gui", verb, "--host", "::1", "--dry-run"]
+    # Act
+    result = runner.invoke(main, command)
+    # Assert
+    assert "http://[::1]:31301" in result.output

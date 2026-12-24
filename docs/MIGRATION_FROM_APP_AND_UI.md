@@ -26,6 +26,8 @@ or install `scitex-sdk[all]`. The `cli` and `project` extras, `all`, and contrib
 | --- | --- |
 | `scitex-app` package | `scitex_sdk.app` |
 | `scitex-ui` package | `scitex_sdk.ui` |
+| `scitex_app`, `scitex_ui` in `INSTALLED_APPS` | `scitex_sdk.app`, `scitex_sdk.ui` |
+| `scitex_ui.context_processors...` in `TEMPLATES` | `scitex_sdk.ui.context_processors...`; `scitex_sdk.ui` adds its own at start |
 | app template/static paths | `scitex_sdk/app/...` |
 | ui template/static paths | `scitex_sdk/ui/...` |
 

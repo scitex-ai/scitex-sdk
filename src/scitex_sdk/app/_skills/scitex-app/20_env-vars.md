@@ -26,7 +26,7 @@ export SCITEX_WORKING_DIR=/home/user/projects
 |----------|---------|---------|
 | `SCITEX_API_TOKEN` | JWT token for cloud API authentication | — |
 | `SCITEX_API_URL` | Cloud API base URL | `http://127.0.0.1:8000` |
-| `SCITEX_SERVER_URL` | Server URL for `app dev-install` and `app submit` | `http://127.0.0.1:8000` |
+| `SCITEX_SERVER_URL` | Server URL for `app install-dev` and `app submit` | `http://127.0.0.1:8000` |
 | `SCITEX_ALLOW_INSECURE_HTTP` | `1` lets a token go over plain `http://` to a non-loopback host (private networks without TLS only) | unset |
 
 A token is sent only over `https://`, or over `http://` to localhost. Any other `http://` URL is refused before the request unless `SCITEX_ALLOW_INSECURE_HTTP=1`.
@@ -44,8 +44,8 @@ export SCITEX_SERVER_URL="https://scitex.example.com"
 | Variable | Purpose | Default |
 |----------|---------|---------|
 | `DJANGO_SECRET_KEY` | Django secret key for standalone mode | `"scitex-standalone-dev-key"` |
-| `DJANGO_DEBUG` | Django debug mode | `"true"` |
-| `SCITEX_UI_STATIC` | Path to scitex-ui static files | auto-detected |
+| `DJANGO_DEBUG` | Django debug mode, on only for the word `true` | `"true"` |
+| `SCITEX_ALLOWED_HOSTS` | More host names to answer to, comma-separated | empty |
 
 ```bash
 export DJANGO_SECRET_KEY="your-production-secret-key"
@@ -97,7 +97,10 @@ export SCITEX_API_TOKEN="your-jwt-token"
 export SCITEX_API_URL="http://192.168.1.100:8000"
 ```
 
-### Production standalone app
+### Standalone app without debug pages
+
+The launcher starts Django's development server, with or without debug. For
+production, mount the app in a host.
 
 ```bash
 export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(50))')"

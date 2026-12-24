@@ -119,6 +119,8 @@ def index(request):
             "sdk_version": _sdk_version(),
             # Standalone shell <title>: "SDK", like the leaf tiles.
             "app_label": "SDK",
+            # The form is the whole page: no file tree, no viewer beside it.
+            "panes": {"files": "unused", "viewer": "unused"},
             "project_picker_available": _project_picker_available(),
             "hosted": is_hosted(),
             "can_publish": not is_hosted() or bool(_own_address()),

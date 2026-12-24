@@ -33,5 +33,5 @@ accepts `-h/--help`; `--json` propagates to subcommands that honour it.
 - `list-python-apis` — public API tree for both components (`--json`).
 - `install-shell-completion`, `print-shell-completion` — TAB completion.
 
-Config resolves per component group: `config.yaml` →
-`$SCITEX_<GROUP>_CONFIG` → `~/.scitex/<group>/config.yaml` → defaults.
+Settings come from each command's options and the environment variables its
+`--help` names. No command reads a `config.yaml`.
