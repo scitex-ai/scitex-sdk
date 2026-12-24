@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.37] - 2026-12-24
+
 ### Added
 
 - `scitex_sdk.file_versions`: saving without overwriting somebody else's change.
