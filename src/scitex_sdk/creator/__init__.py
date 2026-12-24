@@ -153,13 +153,17 @@ def validate_create_input(
     Pure so the JSON API and the tests share one implementation.
     Returns error strings (empty = valid).
     """
-    _ = description  # free text; length is capped at the hub, not here.
     errors = []
-    if not (label or "").strip():
+    if not isinstance(label or "", str):
+        errors.append("The name must be a text.")
+    elif not (label or "").strip():
         errors.append("Give your app a name.")
     elif len(label.strip()) > MAX_LABEL_LENGTH:
         errors.append(f"Keep the name under {MAX_LABEL_LENGTH} characters.")
-    if starter_key not in STARTERS_BY_KEY:
+    # Free text; its length is capped at the hub, not here.
+    if not isinstance(description or "", str):
+        errors.append("The description must be a text.")
+    if not isinstance(starter_key, str) or starter_key not in STARTERS_BY_KEY:
         errors.append("Pick a starter template.")
     return errors
 

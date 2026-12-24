@@ -28,17 +28,23 @@ Auto-detection order:
 ```python
 from scitex_sdk.app.sdk import get_files
 
-# Local filesystem (default)
-files = get_files("./my_project")
+# Local filesystem, also when an API token is set
+files = get_files("./my_project", backend="local")
 
 # Cloud (SCITEX_API_TOKEN must be set)
-files = get_files()
+files = get_files("my_app", project="my-project")
 
 # Explicit backend
 files = get_files(backend="s3", bucket="my-bucket")
 ```
 
 Raises `KeyError` if a named backend is not registered.
+
+**A directory alone does not choose local storage.** With `SCITEX_API_TOKEN`
+set, `get_files("./my_project")` uses the cloud and takes the first argument as
+the name of the app there. Pass `backend="local"` when the files are on this
+machine. `SCITEX_API_URL` only says which server the cloud backend asks; it does
+not choose the cloud.
 
 ## FilesBackend Protocol
 
@@ -55,7 +61,7 @@ class FilesBackend(Protocol):
     def copy(self, src_path: str, dest_path: str) -> None: ...
 ```
 
-All `path` arguments are relative to the backend's root namespace. Path traversal (`../`) is blocked.
+All `path` arguments are relative to the backend's root namespace. `FileSystemBackend` refuses paths that lead out of its root (`../`).
 
 ### read()
 
@@ -83,7 +89,8 @@ yaml_files = files.list("config", extensions=[".yaml"])
 py_files   = files.list("src", extensions=[".py"])
 ```
 
-Returns list of relative path strings. Only files, not directories.
+Returns list of relative path strings. Only files, not directories. SciTeX Hub
+lists only the top folder of an app; for a subfolder the cloud backend raises.
 
 ### exists() / delete() / rename() / copy()
 
@@ -94,6 +101,9 @@ if files.exists("data/config.yaml"):
 files.rename("output/draft.txt", "output/final.txt")  # raises FileExistsError if dest exists
 files.copy("templates/base.html", "output/base.html")
 ```
+
+In the cloud, `exists()` is `False` only when the server answers 404. A refused
+token, a server error or a lost connection is raised.
 
 ## register_backend()
 
