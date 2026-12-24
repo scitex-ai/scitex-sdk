@@ -4,6 +4,16 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Added
+
+- `scitex_sdk.host.ProjectAccess` says who is asking: `role` (`"view"`,
+  `"comment"`, `"edit"`, `"manage"` or `"owner"`) and `is_guest`, an account that
+  was only invited to shared projects. Both are for what an app shows, for
+  example drafts to readers and not to guests. `can_write` stays the only answer
+  to whether somebody may write. A host gives them with the optional methods
+  `project_role` and `is_guest` of its project storage. With a host that has
+  neither, nothing changes.
+
 ### Fixed
 
 - The shared filter field on a phone no longer makes Safari zoom the page. Its

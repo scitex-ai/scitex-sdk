@@ -597,3 +597,91 @@ def test_session_project_access_does_not_call_the_api_authenticator(hosted):
         capability = project_access(request())
     # Assert
     assert capability.id == "owned"
+
+
+class StorageWithRoles(Storage):
+    role, guest = "comment", False
+
+    def project_role(self, project_id, request):
+        return self.role
+
+    def is_guest(self, request):
+        return self.guest
+
+
+@pytest.fixture
+def hosted_with_roles(hosted, tmp_path):
+    storage = StorageWithRoles(tmp_path, writable=False)
+    with override_settings(SCITEX_PROJECT_STORAGE=storage):
+        yield storage
+
+
+@pytest.mark.parametrize("role", ["view", "comment", "edit", "manage", "owner"])
+def test_the_app_gets_the_role_the_host_gives(hosted_with_roles, role):
+    # Arrange
+    hosted_with_roles.role = role
+    # Act
+    access = project_access(request())
+    # Assert
+    assert access.role == role
+
+
+@pytest.mark.parametrize("role", ["admin", "", None, 5, ["owner"]])
+def test_a_role_the_sdk_does_not_know_is_view(hosted_with_roles, role):
+    # Arrange
+    hosted_with_roles.role = role
+    # Act
+    access = project_access(request())
+    # Assert
+    assert access.role == "view"
+
+
+@pytest.mark.parametrize("guest", [True, False])
+def test_the_app_gets_whether_the_person_is_a_guest(hosted_with_roles, guest):
+    # Arrange
+    hosted_with_roles.guest = guest
+    # Act
+    access = project_access(request())
+    # Assert
+    assert access.is_guest is guest
+
+
+def test_a_host_without_the_two_methods_keeps_working(hosted):
+    # Arrange
+    _, storage = hosted
+    # Act
+    access = project_access(request(), write=True)
+    # Assert
+    assert (access.can_write, access.role, access.is_guest) == (True, "view", False)
+
+
+def test_the_role_gives_no_right_to_write(hosted_with_roles):
+    # Arrange
+    hosted_with_roles.role = "owner"
+    # Act
+    failure = _attempt_project_access(request(), write=True)
+    # Assert
+    assert failure.status == 403
+
+
+@pytest.mark.parametrize("method", ["project_role", "is_guest"])
+def test_a_failing_answer_is_not_taken_for_a_member(hosted_with_roles, method):
+    # Arrange
+    def broken(*args):
+        raise RuntimeError("the database is away")
+
+    setattr(hosted_with_roles, method, broken)
+    # Act
+    ask = lambda: project_access(request())
+    # Assert
+    with pytest.raises(CapabilityUnavailable):
+        ask()
+
+
+def test_a_developer_owns_the_projects_on_the_own_machine(local_project):
+    # Arrange
+    storage = LocalProjectStorage()
+    # Act
+    role = storage.project_role("owned", request())
+    # Assert
+    assert role == "owner"
