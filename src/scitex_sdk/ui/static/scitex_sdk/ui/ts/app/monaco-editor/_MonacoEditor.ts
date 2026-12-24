@@ -20,6 +20,7 @@ import { waitForMonaco } from "./_MonacoLoader";
 export class MonacoEditor extends BaseComponent<MonacoEditorConfig> {
   private editor: any = null;
   private monacoInstance: any = null;
+  private stopTheme: (() => void) | null = null;
 
   constructor(config: MonacoEditorConfig) {
     super(config);
@@ -31,7 +32,7 @@ export class MonacoEditor extends BaseComponent<MonacoEditorConfig> {
 
     // Register themes and auto-switch observer
     initializeMonacoThemes(monaco);
-    setupMonacoThemeObserver(monaco);
+    this.stopTheme = setupMonacoThemeObserver(monaco);
 
     // Determine initial theme
     const theme = this.config.theme || getThemeForMode(getCurrentThemeMode());
@@ -136,6 +137,8 @@ export class MonacoEditor extends BaseComponent<MonacoEditorConfig> {
   }
 
   destroy(): void {
+    this.stopTheme?.();
+    this.stopTheme = null;
     if (this.editor) {
       this.editor.dispose();
       this.editor = null;

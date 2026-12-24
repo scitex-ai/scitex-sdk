@@ -4,6 +4,22 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+
+### Fixed
+
+- `MonacoDiffEditor` shows the differences. They were never computed in a
+  bundled app, because the editor's worker never answered, and without the
+  toolbar the editor had no height. The computation runs in the page now, and
+  Monaco notes this once in the console.
+- Ordinary editors stay as they were: word suggestions from the text, links and
+  boxes around unusual characters come from the same worker and stay off unless
+  an app asks for them (`MONACO_QUIET_OPTIONS`).
+- `destroy()` of a Monaco editor or comparison ends following the page's theme.
+  All editors share one observer, so a comparison opened later no longer
+  overrules a theme of the app at the next change between light and dark.
+  `setupMonacoThemeObserver` and `setupMonacoTheme` return the function that
+  ends it.
+
 ## [0.5.38] - 2026-12-24
 
 ### Added

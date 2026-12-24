@@ -9,9 +9,16 @@
 import * as monaco from "monaco-editor";
 import "monaco-editor/min/vs/editor/editor.main.css";
 
+import { MONACO_QUIET_OPTIONS } from "./_MonacoDefaults";
 import { registerCustomLanguages } from "./_MonacoLanguages";
 
-// ── Worker environment (main-thread fallback) ────────────────────────
+// ── Worker environment ───────────────────────────────────────────────
+//
+// We ship no web worker files. Monaco computes the differences for a diff
+// editor in its "editorWorkerService" worker; when making that one FAILS, it
+// does the work in the page instead. A worker that never answers would leave
+// every comparison empty. The language workers (ts, json, css, html) have no
+// such fallback, so they get a silent one.
 
 interface FakeWorker {
   postMessage: () => void;
@@ -30,7 +37,10 @@ function createFakeWorker(): FakeWorker {
 }
 
 (self as any).MonacoEnvironment = {
-  getWorker(_moduleId: string, _label: string): FakeWorker {
+  getWorker(_moduleId: string, label: string): FakeWorker {
+    if (label === "editorWorkerService") {
+      throw new Error("No web worker here: Monaco works in the page");
+    }
     return createFakeWorker();
   },
 };
@@ -38,6 +48,20 @@ function createFakeWorker(): FakeWorker {
 // ── Initialize ───────────────────────────────────────────────────────
 
 registerCustomLanguages(monaco);
+
+// The same service also offers word suggestions, links and marks on unusual
+// characters. They stay off in an editor that does not ask for them, also in
+// one an app makes with `monaco.editor.create` itself.
+monaco.editor.onDidCreateEditor((editor) => {
+  // After the constructor: the editor cannot take options before.
+  queueMicrotask(() => {
+    const asked = new Set(Object.keys((editor as any).getRawOptions()));
+    const quiet = Object.entries(MONACO_QUIET_OPTIONS);
+    editor.updateOptions(
+      Object.fromEntries(quiet.filter(([name]) => !asked.has(name))),
+    );
+  });
+});
 
 (window as any).monaco = monaco;
 (window as any).monacoReady = true;

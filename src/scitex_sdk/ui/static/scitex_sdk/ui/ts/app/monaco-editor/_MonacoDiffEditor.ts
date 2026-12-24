@@ -7,7 +7,7 @@
 import { BaseComponent } from "../../_base/BaseComponent";
 import type { MonacoDiffEditorConfig, DiffHunk } from "./types";
 import { detectLanguage } from "./types";
-import { MONACO_EDITOR_DEFAULTS } from "./_MonacoDefaults";
+import { MONACO_EDITOR_DEFAULTS, MONACO_QUIET_OPTIONS } from "./_MonacoDefaults";
 import {
   initializeMonacoThemes,
   setupMonacoThemeObserver,
@@ -19,6 +19,7 @@ import { waitForMonaco } from "./_MonacoLoader";
 export class MonacoDiffEditor extends BaseComponent<MonacoDiffEditorConfig> {
   private diffEditor: any = null;
   private monacoInstance: any = null;
+  private stopTheme: (() => void) | null = null;
   private originalModel: any = null;
   private modifiedModel: any = null;
 
@@ -36,7 +37,7 @@ export class MonacoDiffEditor extends BaseComponent<MonacoDiffEditorConfig> {
     const monaco = this.monacoInstance;
 
     initializeMonacoThemes(monaco);
-    setupMonacoThemeObserver(monaco);
+    this.stopTheme = setupMonacoThemeObserver(monaco);
 
     const theme = this.config.theme || getThemeForMode(getCurrentThemeMode());
 
@@ -51,6 +52,7 @@ export class MonacoDiffEditor extends BaseComponent<MonacoDiffEditorConfig> {
     const editorContainer = this.buildLayout();
 
     this.diffEditor = monaco.editor.createDiffEditor(editorContainer, {
+      ...MONACO_QUIET_OPTIONS,
       automaticLayout: MONACO_EDITOR_DEFAULTS.automaticLayout,
       fontSize: MONACO_EDITOR_DEFAULTS.fontSize,
       fontFamily: MONACO_EDITOR_DEFAULTS.fontFamily,
@@ -100,10 +102,11 @@ export class MonacoDiffEditor extends BaseComponent<MonacoDiffEditorConfig> {
     const showToolbar =
       this.config.enableHunkNavigation || this.config.enableHunkActions;
 
-    if (showToolbar) {
-      this.container.style.display = "flex";
-      this.container.style.flexDirection = "column";
+    // Also without a toolbar: the editor takes its height from the flex box.
+    this.container.style.display = "flex";
+    this.container.style.flexDirection = "column";
 
+    if (showToolbar) {
       this.toolbarEl = document.createElement("div");
       this.toolbarEl.className = "monaco-diff-toolbar";
       this.toolbarEl.style.cssText =
@@ -480,6 +483,8 @@ export class MonacoDiffEditor extends BaseComponent<MonacoDiffEditorConfig> {
   }
 
   destroy(): void {
+    this.stopTheme?.();
+    this.stopTheme = null;
     if (this.originalModel) {
       this.originalModel.dispose();
       this.originalModel = null;
