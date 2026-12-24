@@ -37,6 +37,9 @@
 .stx-filter-field > .stx-filter-field__hint {
   box-sizing: border-box;
   position: static;
+  /* As wide for Esc as for Ctrl+K: the browser's clear button beside it
+     must not move away under the pointer that focuses the field. */
+  min-width: calc(6ch + 10px);
   transform: none;
   flex-shrink: 0;
   margin: 0;
@@ -52,4 +55,8 @@
   text-align: center;
   pointer-events: none;
   opacity: 0.6;
+}
+/* Safari on iPhone zooms the page when a smaller field gains focus. */
+@media (max-width: 767px) {
+  .stx-filter-field { font-size: 16px; }
 }

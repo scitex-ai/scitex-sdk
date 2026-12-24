@@ -4,6 +4,15 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The shared filter field on a phone no longer makes Safari zoom the page. Its
+  text is 16px there, as in the project picker.
+- The button that clears the shared filter field stays under the pointer. The
+  keyboard badge changed its width at the click, and the click missed.
+- The check of filter fields also sees a mount with a value, for example
+  `data-stx-filter-field="true"`. The page mounted it, the check passed over it.
+
 ## [0.5.38] - 2026-12-24
 
 ### Added
