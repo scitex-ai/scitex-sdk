@@ -6,6 +6,10 @@ All notable changes to `scitex-sdk`.
 
 ### Added
 
+- A new app gets `frame.html`: the page a Hub shows for a private app, in a
+  sandboxed frame, with values only. Its `views.py` can be loaded without
+  Django. Belongs together with the SciTeX Hub release that shows a person's
+  app as data: with an older SDK a new app shows a sentence there instead of its page.
 - `scitex_sdk.host.ProjectAccess` says who is asking: `role` (`"view"`,
   `"comment"`, `"edit"`, `"manage"` or `"owner"`) and `is_guest`, an account that
   was only invited to shared projects. Both are for what an app shows, for
