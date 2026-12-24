@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.35] - 2026-12-24
+
 ### Fixed
 
 - An app's alert banner starts below the host's header (`--site-header-height`). It lay
