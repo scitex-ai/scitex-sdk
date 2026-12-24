@@ -105,6 +105,42 @@ the processes of one machine.
 Prove it for the app's own addresses with
 `scitex_sdk.testing.saving.assert_second_save_is_refused`.
 
+## Reading PDFs in a host
+
+PyMuPDF does not support threads, and a site often answers every request in a
+thread of one process. Two that read PDFs at the same moment can end the process
+for everybody. Everything that uses PyMuPDF therefore takes a turn:
+
+```python
+from scitex_sdk import turns
+
+try:
+    with turns.pdf():
+        image = _page_image(data, 3)  # opens, renders, closes, returns bytes
+except turns.PdfBusy as busy:         # 503, not free within 10 s
+    return JsonResponse(turns.pdf_busy_body(busy), status=busy.status)
+```
+
+- No PyMuPDF object may leave the block, not even as a name that is still set
+  after it. Do the work in a function of its own and return bytes, text or
+  numbers.
+- Never hold the turn while waiting for a model or the network. Take one turn
+  per page and open the document again in each, which costs little:
+
+  ```python
+  for number in range(pages):
+      with turns.pdf():
+          image = _page_image(data, number)
+      answers.append(ask_the_model(image))  # the turn is free here
+  ```
+
+  A turn held longer than 5 seconds is named in the log with its file and line.
+- With FigRecipe's turn for drawing: one after the other, else drawing outside
+  and PDF inside, never the other way round.
+- In async code run the whole function in a worker thread
+  (`asyncio.to_thread`, or `sync_to_async(..., thread_sensitive=False)`) and
+  never `await` inside the block.
+
 ## The app builder in a host
 
 `scitex_sdk.host.is_hosted()` is true unless `SCITEX_APP_MODE` is
