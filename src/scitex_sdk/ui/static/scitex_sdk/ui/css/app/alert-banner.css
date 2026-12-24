@@ -2,7 +2,9 @@
 
 .stx-app-alert-banner {
   position: fixed;
-  top: 0;
+  /* Below a host's header: an app lies in a layer under it, so no z-index of the
+     banner's own can bring it in front. Standing alone there is no header. */
+  top: var(--site-header-height, 0px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 10001; /* above ConfirmModal (1000) */
