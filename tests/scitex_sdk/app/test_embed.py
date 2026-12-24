@@ -6,6 +6,10 @@
 
 from __future__ import annotations
 
+import socket
+
+import pytest
+
 from scitex_sdk import app as scitex_app
 import scitex_sdk.app.embed as embed
 from scitex_sdk.app import _django, _standalone
@@ -67,3 +71,34 @@ def test_embed_all_exports_resolve_to_non_none():
     # Act
     # Assert
     assert missing == []
+
+
+def _ipv6_listener():
+    try:
+        listener = socket.create_server(("::1", 0), family=socket.AF_INET6)
+    except OSError:
+        pytest.skip("this machine has no IPv6 loopback")
+    return listener
+
+
+def test_a_free_port_on_an_ipv6_address_is_free():
+    # Arrange
+    with _ipv6_listener() as listener:
+        port = listener.getsockname()[1]
+    # Act
+    free = embed._port_is_free("::1", port)
+    # Assert
+    assert free is True
+
+
+def test_a_used_port_on_an_ipv6_address_is_not_free():
+    # Arrange
+    with _ipv6_listener() as listener:
+        port = listener.getsockname()[1]
+        # Act
+        free = embed._port_is_free("::1", port)
+    # Assert
+    assert free is False
+
+
+# EOF

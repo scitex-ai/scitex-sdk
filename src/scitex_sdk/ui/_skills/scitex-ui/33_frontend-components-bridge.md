@@ -9,7 +9,7 @@ tags: [scitex-ui-frontend-components-bridge]
 
 ## 3. Bridge Infrastructure
 
-All exports from `scitex-ui/react/app/bridge`.
+All exports from `@scitex/sdk/ui/react/app/bridge`.
 
 ### BridgeConfig
 
@@ -36,10 +36,14 @@ Safe to call multiple times. Must run before any API fetch.
 
 ```typescript
 mountReactApp(container: HTMLElement, element: React.ReactElement): void
-unmountReactApp(): void   // tears down React root
+unmountReactApp(container?: HTMLElement): void
 ```
 
 `mountReactApp` always unmounts the previous root first.
+
+Pass the app's own container to `unmountReactApp`. It then does nothing when
+another app is mounted by now, so an app that leaves does not remove the one
+that came after it. Without a container it removes whatever is mounted.
 
 ### emitBridgeEvent / onBridgeEvent
 
