@@ -76,6 +76,35 @@ The file name may come from a request: an absolute name, `..`, a link or
 anything but a regular file is an `AccessError` (403), a missing file a
 `FileNotFoundError`. Permission and quota are asked separately, as above.
 
+### Saving without overwriting others
+
+`write_below` replaces whatever is there. When several people, programs or tabs
+can have the file open, give its version out with the content and take it back
+with the save:
+
+```python
+from scitex_sdk.file_versions import (
+    FileBusy, FileChanged, file_busy_body, file_changed_body, save_below, update_below,
+)
+
+try:
+    version = save_below(project.root, name, data, expected=body["version"])
+except FileChanged as changed:   # 409, nothing was written
+    return JsonResponse(file_changed_body(changed), status=changed.status)
+except FileBusy as busy:         # 503, another save did not end within 2 s
+    return JsonResponse(file_busy_body(busy), status=busy.status)
+```
+
+The version is `sha256:<hex>` of the file's bytes (`file_version`,
+`version_below`), `none` without a file. `combined_version` makes one version of
+several files. For a list that many add to, `update_below(root, name, change)`
+reads the newest state, changes and writes it under the same lock. The lock is
+`flock` on the file's folder: on a network file system it may keep apart only
+the processes of one machine.
+
+Prove it for the app's own addresses with
+`scitex_sdk.testing.saving.assert_second_save_is_refused`.
+
 ## The app builder in a host
 
 `scitex_sdk.host.is_hosted()` is true unless `SCITEX_APP_MODE` is
