@@ -190,7 +190,9 @@ def local_project(caller, project_id: str, write: bool):
     root = Path(project_id).expanduser()
     if not root.is_dir():
         raise ProjectNotFound()
-    return ProjectAccess(str(root), root.name, root.resolve(), can_write=True)
+    return ProjectAccess(
+        str(root), root.name, root.resolve(), can_write=True, role="owner"
+    )
 
 
 def call_tool(
