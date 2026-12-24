@@ -4,6 +4,11 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- An app's alert banner starts below the host's header (`--site-header-height`). It lay
+  behind it, so messages such as "not saved" could not be read.
+
 ## [0.5.34] - 2026-12-23
 
 ### Added
