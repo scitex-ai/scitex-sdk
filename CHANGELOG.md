@@ -4,6 +4,31 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Added
+
+- `scitex_sdk.file_versions`: saving without overwriting somebody else's change.
+  `file_version` is the fingerprint of a file's bytes; `save_below(root, name,
+  data, expected=...)` writes only when the file still has that version and
+  raises `FileChanged` otherwise; `update_below(root, name, change)` reads,
+  changes and writes the newest state. Both lock the file's folder and raise
+  `FileBusy` after 2 seconds. `file_changed_body` makes the body of the 409
+  answer, in English or Japanese.
+- `scitex_sdk.testing.saving.assert_second_save_is_refused` and
+  `scitex_sdk.testing.looking.assert_looking_changes_nothing`: two tests an app
+  runs on its own addresses. The first opens a file twice and saves twice, the
+  second visits every address as somebody who may only look.
+- Manifest field `look_only` (true or false, default false), also as
+  `ScitexAppConfig.look_only`: opening a page of the app changes nothing and
+  every action asks for the right to write.
+
+### Fixed
+
+- `scitex_sdk.grades.set_grade` keeps every rule when several processes set
+  grades at the same moment. A rule could get lost, or the call failed with
+  `FileNotFoundError`. When the lock is not free within 2 seconds it raises
+  `FileBusy` and the rules stay as they were. It no longer follows a link at
+  `.scitex` or `.scitex/grades.yaml`, and needs a POSIX system.
+
 ## [0.5.36] - 2026-12-24
 
 ### Added

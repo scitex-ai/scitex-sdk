@@ -70,6 +70,8 @@ from functools import cached_property, lru_cache
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 
+from .file_versions import update_below
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -444,8 +446,8 @@ def all_public(root: Path | None, *, places=()) -> bool:
 def rules_of(root: Path) -> tuple[Rule, ...] | None:
     """The project's rules; ``None`` when its grades file is unreadable or invalid.
 
-    Parsed once per version of the file (its path, mtime and size), so a
-    listing of many files reads it once.
+    Parsed once per version of the file (its path, inode, mtime and size),
+    so a listing of many files reads it once. Two quick writes can share an mtime.
     """
     target = Path(root) / GRADES_FILE
     try:
@@ -457,11 +459,12 @@ def rules_of(root: Path) -> tuple[Rule, ...] | None:
         return None
     if not target.is_file():
         return None
-    return _rules_of_version(str(target), stat.st_mtime_ns, stat.st_size, _scale.ids)
+    version = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    return _rules_of_version(str(target), version, _scale.ids)
 
 
 @lru_cache(maxsize=256)
-def _rules_of_version(target: str, _mtime_ns: int, _size: int, _ids: tuple[str, ...]):
+def _rules_of_version(target: str, _version: tuple[int, ...], _ids: tuple[str, ...]):
     try:
         return parse(Path(target).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, GradesFileError) as exc:
@@ -754,22 +757,31 @@ def set_grade(root: Path, relative: str, grade: str, *, places=()) -> str:
 
     The one way to grade a material looser. A host lets a person do it, not an AI.
 
+    The rules are read, changed and written under a lock, so grades that several
+    processes set at the same moment are all kept. Whatever fails below leaves
+    the rules as they were; nothing is written from a file that was not read.
+
     Raises:
         GradesFileError: the grades file does not validate (fix it first).
         ValueError: *grade* is not a grade.
+        scitex_sdk.file_versions.FileBusy: the lock was not free in time.
+        scitex_sdk.host.AccessError: ``.scitex`` or the file in it is a link.
+        scitex_sdk.host.CapabilityUnavailable: this system cannot lock.
+        OSError: the file cannot be read or written.
     """
     rank(grade)
-    target = Path(root) / GRADES_FILE
-    rules = with_rule(
-        rules_of(root), relative, grade, folder=(Path(root) / _normal(relative)).is_dir()
-    )
-    if rules is None:
+    if rules_of(root) is None:
         raise GradesFileError(f"{GRADES_FILE} does not validate; fix it first")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temp = target.with_name(f".{target.name}.write")
-    temp.write_text(render(rules), encoding="utf-8")
-    temp.replace(target)
-    return grade_of(
-        root, relative, folder=(Path(root) / _normal(relative)).is_dir(), places=places
-    )
+    folder = (Path(root) / _normal(relative)).is_dir()
+
+    def with_this_one(old: bytes | None) -> bytes:
+        try:
+            rules = parse((old or b"").decode("utf-8"))
+        except UnicodeDecodeError as exc:
+            raise GradesFileError(f"not UTF-8: {exc}") from exc
+        return render(with_rule(rules, relative, grade, folder=folder)).encode("utf-8")
+
+    # The project folder itself may be reached through a link, as before.
+    update_below(Path(root).resolve(), GRADES_FILE, with_this_one, parents=True)
+    return grade_of(root, relative, folder=folder, places=places)
 
