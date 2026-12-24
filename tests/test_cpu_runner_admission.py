@@ -10,6 +10,13 @@ ADMISSION = 'scitex-ai/.github/.github/workflows/runner-admission.yml@d7d96c34d6
 DESTINATION = " ".join('''${{ needs.runner-admission.outputs.native_authorized == 'true'
     && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
     || fromJSON('["ubuntu-latest"]') }}'''.split())
+POOL = '["self-hosted","Linux","X64","scitex-org-cpu"]'
+# Only the checks follow CI_CHECKS_RUNS_ON; every release job asks for our pool. The
+# release calls frontend.yml with `ref`, so that file ignores the variable then.
+REQUESTS = {
+    'python-package.yml': "${{ vars.CI_CHECKS_RUNS_ON || '" + POOL + "' }}",
+    'frontend.yml': "${{ (!inputs.ref && vars.CI_CHECKS_RUNS_ON) || '" + POOL + "' }}",
+}
 CPU_JOBS = [
     ('python-package.yml', 'package'),
     ('frontend.yml', 'typecheck'),
@@ -34,7 +41,7 @@ def test_cpu_jobs_require_admission_and_the_quarantine_aware_pool(filename, job_
     # Assert
     assert (contract[0], 'runner-admission' in contract[1], contract[2]) == (
         {'uses': ADMISSION, 'permissions': {}, 'with': {
-            'runs_on': '["self-hosted","Linux","X64","scitex-org-cpu"]'}},
+            'runs_on': REQUESTS.get(filename, POOL)}},
         True, DESTINATION)
 
 

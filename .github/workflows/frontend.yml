@@ -21,7 +21,10 @@ jobs:
     uses: scitex-ai/.github/.github/workflows/runner-admission.yml@d7d96c34d68cdfbb5503a933591f7748b5aa30ee
     permissions: {}
     with:
-      runs_on: '["self-hosted","Linux","X64","scitex-org-cpu"]'
+      # The checks of public repositories run on GitHub's own machines when the
+      # organization variable says so (the operator, 25 December 2026).
+      # The release workflow calls this file with `ref`; a release keeps our pool.
+      runs_on: ${{ (!inputs.ref && vars.CI_CHECKS_RUNS_ON) || '["self-hosted","Linux","X64","scitex-org-cpu"]' }}
 
   typecheck:
     name: typecheck
