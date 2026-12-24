@@ -55,3 +55,14 @@ def list_bundled_skills() -> dict[str, list[str]]:
                     names.append(relative[:-3])
         result[namespace] = sorted(names)
     return result
+
+
+def read_bundled_skill(namespace: str, name: str) -> str:
+    """The Markdown of one listed skill page, or of ``SKILL``, the overview."""
+    names = list_bundled_skills()[namespace]
+    if name != "SKILL" and name not in names:
+        raise FileNotFoundError(f"unknown skill {name!r}; available: {names}")
+    page = files("scitex_sdk")
+    for part in (*_NAMESPACES[namespace], *f"{name}.md".split("/")):
+        page = page.joinpath(part)
+    return page.read_text(encoding="utf-8")

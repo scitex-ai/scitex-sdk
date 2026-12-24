@@ -221,13 +221,19 @@ def api_create(request):
     if err is not None:
         return err
     assert data is not None
-    label = (data.get("label") or "").strip()
-    description = (data.get("description") or "").strip()
+    label = data.get("label") or ""
+    description = data.get("description") or ""
     starter_key = data.get("starter", "")
     errors = validate_create_input(label, description, starter_key)
+    if not isinstance(data.get("target_dir") or "", str):
+        errors.append("target_dir must be a text.")
+    # The text "false" is not empty, so it would count as a yes.
+    if not isinstance(data.get("overwrite") or False, bool):
+        errors.append("overwrite must be true or false.")
     if errors:
         return JsonResponse({"success": False, "errors": errors}, status=400)
 
+    label, description = label.strip(), description.strip()
     starter = STARTERS_BY_KEY[starter_key]
     folder = target_slug(label)
     module = app_module_name(folder)
@@ -263,6 +269,11 @@ def _create_anywhere(request, data, folder, app, brief):
     from scitex_sdk.app.appmaker import init_app
 
     target_path = Path(data.get("target_dir") or Path.cwd() / folder).expanduser()
+    if target_path.exists() and not target_path.is_dir():
+        return JsonResponse(
+            {"success": False, "errors": [f"Target is not a directory: {target_path}."]},
+            status=400,
+        )
     if not data.get("overwrite") and target_path.exists() and any(
         target_path.iterdir()
     ):

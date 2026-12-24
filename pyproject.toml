@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scitex-sdk"
-version = "0.5.34"
+version = "0.5.38"
 description = "SciTeX app contracts, UI components, and host capabilities in one SDK."
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -47,6 +47,8 @@ dev = [
     "litellm>=1.0.0",
     "openapi-spec-validator>=0.8",
     "packaging>=23.0",
+    # The tests of scitex_sdk.turns read real PDFs, and are skipped without it.
+    "pymupdf>=1.24",
     "pytest-cov>=4.0.0",
     "pytest>=7.0.0",
     "requests>=2.28.0",

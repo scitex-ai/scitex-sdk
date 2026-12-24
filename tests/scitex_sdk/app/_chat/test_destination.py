@@ -10,13 +10,20 @@ from scitex_sdk.app import chat
 
 
 @pytest.fixture
-def inference_server():
+def agents():
+    """The User-Agent of each request the inference server got."""
+    return []
+
+
+@pytest.fixture
+def inference_server(agents):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append((self.path, body["model"], self.headers.get("Authorization")))
+            agents.append(self.headers["User-Agent"])
             if self.path.startswith("/redirect/"):
                 self.send_response(307)
                 self.send_header("Location", "/unapproved")
@@ -50,6 +57,16 @@ def test_configured_chat_uses_disclosed_model_without_inheriting_keys(
     list(chat.stream_chat("test", destination=destination))
     # Assert
     assert requests == [("/v1/chat/completions", "qwen-test", None)]
+
+
+def test_assistant_says_who_it_is(inference_server, agents):
+    # Arrange
+    base, _ = inference_server
+    destination = chat.ChatDestination("Groq", "qwen-test", f"{base}/v1")
+    # Act
+    list(chat.stream_chat("test", destination=destination))
+    # Assert
+    assert agents == ["scitex-sdk-assistant"]
 
 
 def test_assistant_does_not_follow_redirects(inference_server, monkeypatch):

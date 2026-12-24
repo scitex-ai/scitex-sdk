@@ -334,4 +334,69 @@ def test_publish_requires_server_token_fields(client, tmp_path):
     # Assert
     assert resp.status_code == 400
 
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"label": 5},
+        {"description": ["a"]},
+        {"starter": ["blank"]},
+        {"target_dir": 5},
+        {"overwrite": "false"},
+        {"overwrite": 1},
+    ],
+)
+def test_api_create_refuses_a_field_of_the_wrong_type(client, tmp_path, wrong):
+    # Arrange
+    fields = {
+        "label": "Typed",
+        "description": "x",
+        "starter": "blank",
+        "target_dir": str(tmp_path / "typed"),
+    }
+    # Act
+    resp = client.post(
+        "/api/create", {**fields, **wrong}, content_type="application/json"
+    )
+    # Assert
+    assert resp.status_code == 400
+
+
+def test_api_create_keeps_files_when_overwrite_is_the_text_false(client, tmp_path):
+    # Arrange
+    fields = {"label": "Kept", "starter": "blank", "target_dir": str(tmp_path)}
+    client.post("/api/create", fields, content_type="application/json")
+    mine = tmp_path / "kept_app" / "views.py"
+    mine.write_text("# my work\n")
+    # Act
+    client.post(
+        "/api/create", {**fields, "overwrite": "false"}, content_type="application/json"
+    )
+    # Assert
+    assert mine.read_text() == "# my work\n"
+
+
+def test_api_create_says_when_the_target_is_a_file(client, tmp_path):
+    # Arrange
+    target = tmp_path / "notes.txt"
+    target.write_text("x")
+    # Act
+    resp = client.post(
+        "/api/create",
+        {"label": "Onto File", "starter": "blank", "target_dir": str(target)},
+        content_type="application/json",
+    )
+    # Assert
+    assert "not a directory" in json.loads(resp.content)["errors"][0]
+
+
+def test_api_validate_input_refuses_a_name_that_is_no_text(client):
+    # Arrange
+    fields = {"label": 5, "starter": "blank"}
+    # Act
+    resp = client.post("/api/validate-input", fields, content_type="application/json")
+    # Assert
+    assert resp.status_code == 400
+
+
 # EOF

@@ -76,6 +76,73 @@ The file name may come from a request: an absolute name, `..`, a link or
 anything but a regular file is an `AccessError` (403), a missing file a
 `FileNotFoundError`. Permission and quota are asked separately, as above.
 
+### Saving without overwriting others
+
+`write_below` replaces whatever is there. When several people, programs or tabs
+can have the file open, give its version out with the content and take it back
+with the save:
+
+```python
+from scitex_sdk.file_versions import (
+    FileBusy, FileChanged, file_busy_body, file_changed_body, save_below, update_below,
+)
+
+try:
+    version = save_below(project.root, name, data, expected=body["version"])
+except FileChanged as changed:   # 409, nothing was written
+    return JsonResponse(file_changed_body(changed), status=changed.status)
+except FileBusy as busy:         # 503, another save did not end within 2 s
+    return JsonResponse(file_busy_body(busy), status=busy.status)
+```
+
+The version is `sha256:<hex>` of the file's bytes (`file_version`,
+`version_below`), `none` without a file. `combined_version` makes one version of
+several files. For a list that many add to, `update_below(root, name, change)`
+reads the newest state, changes and writes it under the same lock. The lock is
+`flock` on the file's folder: on a network file system it may keep apart only
+the processes of one machine.
+
+Prove it for the app's own addresses with
+`scitex_sdk.testing.saving.assert_second_save_is_refused`.
+
+## Reading PDFs in a host
+
+PyMuPDF does not support threads, and a site often answers every request in a
+thread of one process. Two that read PDFs at the same moment can end the process
+for everybody. Everything that uses PyMuPDF therefore takes a turn:
+
+```python
+from scitex_sdk import turns
+
+try:
+    with turns.pdf():
+        image = _page_image(data, 3)  # opens, renders, closes, returns bytes
+except turns.PdfBusy as busy:         # 503, not free within 10 s
+    return JsonResponse(turns.pdf_busy_body(busy), status=busy.status)
+```
+
+- No PyMuPDF object may leave the block, not even as a name that is still set
+  after it. Do the work in a function of its own and return bytes, text or
+  numbers.
+- Never hold the turn while waiting for a model or the network. Take one turn
+  per page and open the document again in each, which costs little:
+
+  ```python
+  for number in range(pages):
+      with turns.pdf():
+          image = _page_image(data, number)
+      answers.append(ask_the_model(image))  # the turn is free here
+  ```
+
+  A turn held longer than 5 seconds is named in the log with its file and line.
+- With FigRecipe's turn for drawing: one after the other, else drawing outside
+  and PDF inside, never the other way round.
+- In async code run the whole function in a worker thread
+  (`asyncio.to_thread`, or `sync_to_async(..., thread_sensitive=False)`) and
+  never `await` inside the block.
+- `scitex_sdk.testing.pdfs.pdfs_only_in_turn("my_app")`, in a fixture for the
+  whole test suite, fails a test when the app opens a PDF without the turn.
+
 ## The app builder in a host
 
 `scitex_sdk.host.is_hosted()` is true unless `SCITEX_APP_MODE` is

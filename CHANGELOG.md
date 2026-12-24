@@ -4,6 +4,74 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The cloud files (`get_files` with `SCITEX_API_TOKEN`) work with SciTeX Hub. A
+  JSON file was read as empty and an image as damaged bytes, writing a text was
+  refused, and listing found nothing. `rename` and `copy` read the file the same
+  way, so `rename` could leave a damaged file and delete the good one. `rename`
+  no longer writes over a file that is there, and a `#` or `?` in a name is part
+  of the name.
+- `exists` on a cloud file answers `False` only for a missing file. A refused
+  token, a server error or a lost connection is raised. It was `False` too, so a
+  program could take an existing file for a missing one.
+- The assistant sends a name of its own (`User-Agent: scitex-sdk-assistant`).
+  Some services refuse Python's standard name, for example Groq.
+- App builder: a field of the wrong type is refused with an explanation. The
+  text `"false"` for `overwrite` counted as yes and replaced the app's files.
+- The MCP tools that show a skill page show the pages that the list names.
+
+### Changed
+
+- The guide of the files SDK says that a directory alone does not choose local
+  storage when an API token is set, and how to choose it.
+
+## [0.5.38] - 2026-12-24
+
+### Added
+
+- `scitex_sdk.turns`: `with turns.pdf():` lets one thread of the process use
+  PyMuPDF at a time, in the order of arrival. PyMuPDF does not support threads,
+  so two requests that read PDFs at the same moment could end the process. Who
+  waits longer than 10 seconds gets `PdfBusy` (503); `pdf_busy_body` makes the
+  answer, in English or Japanese. A turn held longer than 5 seconds
+  leaves a warning in the log with the line that took it.
+- `scitex_sdk.testing.pdfs.pdfs_only_in_turn(package)`: a guard for an app's
+  test suite. A test fails when the app opens a PDF without the turn.
+
+## [0.5.37] - 2026-12-24
+
+### Added
+
+- `scitex_sdk.file_versions`: saving without overwriting somebody else's change.
+  `file_version` is the fingerprint of a file's bytes; `save_below(root, name,
+  data, expected=...)` writes only when the file still has that version and
+  raises `FileChanged` otherwise; `update_below(root, name, change)` reads,
+  changes and writes the newest state. Both lock the file's folder and raise
+  `FileBusy` after 2 seconds. `file_changed_body` makes the body of the 409
+  answer, in English or Japanese.
+- `scitex_sdk.testing.saving.assert_second_save_is_refused` and
+  `scitex_sdk.testing.looking.assert_looking_changes_nothing`: two tests an app
+  runs on its own addresses. The first opens a file twice and saves twice, the
+  second visits every address as somebody who may only look.
+- `scitex_sdk.grades.set_grade(..., only_if_ungraded=True)` writes only when no
+  rule grades the path yet, asked under the lock, and answers `None` otherwise.
+  An app that opens a file nobody has graded no longer lowers the grade that a
+  person sets at the same moment.
+- Manifest field `look_only` (true or false, default false), also as
+  `ScitexAppConfig.look_only`: opening a page of the app changes nothing and
+  every action asks for the right to write.
+
+### Fixed
+
+- `scitex_sdk.grades.set_grade` keeps every rule when several processes set
+  grades at the same moment. A rule could get lost, or the call failed with
+  `FileNotFoundError`. When the lock is not free within 2 seconds it raises
+  `FileBusy` and the rules stay as they were. It no longer follows a link at
+  `.scitex` or `.scitex/grades.yaml`, and needs a POSIX system.
+
+## [0.5.36] - 2026-12-24
+
 ### Added
 
 - `scitex_sdk.origins.origin_of(root, name)`: the recorded origin of a project
@@ -11,6 +79,13 @@ All notable changes to `scitex-sdk`.
   publisher and address hold only for the file that was fetched, and only while
   its checksum is the recorded one; a person's statement holds for its folder.
   Otherwise there is none.
+
+## [0.5.35] - 2026-12-24
+
+### Fixed
+
+- An app's alert banner starts below the host's header (`--site-header-height`). It lay
+  behind it, so messages such as "not saved" could not be read.
 
 ## [0.5.34] - 2026-12-23
 
