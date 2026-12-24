@@ -395,3 +395,129 @@ def test_the_stored_folder_is_compared_without_following_links(project):
     visits = _look(project, [path("", _page)])
     # Assert
     assert len(visits) == 4
+
+
+# ------------------------------- hosts, actions, and refusals of their own
+
+
+def _needs_a_project(request):
+    if request.GET.get("project") != "owner/slug":
+        return HttpResponse(status=404)
+    return HttpResponse(status=200 if request.method == "GET" else 403)
+
+
+def test_the_query_is_added_to_every_address(project):
+    # Arrange
+    query = {"project": "owner/slug"}
+    # Act
+    visits = _look(
+        project,
+        [path("save/", _needs_a_project)],
+        query=query,
+        effects=["save/"],
+        refused=403,
+    )
+    # Assert
+    assert {(v.url, v.status) for v in visits} == {
+        ("/apps/notes/save/?project=owner%2Fslug", 200),
+        ("/apps/notes/save/?project=owner%2Fslug", 403),
+    }
+
+
+def test_a_forgotten_query_fails_although_404_is_a_refusal(project):
+    # Arrange
+    urlpatterns = [path("save/", _needs_a_project)]
+    # Act
+    message = said_by(lambda: _look(project, urlpatterns, effects=["save/"]))
+    # Assert
+    assert "every answer to POST is 404: the prefix, the query or the" in message
+
+
+def _runs(deleting):
+    """One address, several actions: listing is allowed, deleting is not."""
+
+    def run(request):
+        if request.method != "POST":
+            return HttpResponse(status=200 if request.method == "GET" else 405)
+        action = json.loads(request.body)["action"]
+        return HttpResponse(status=200 if action == "list" else deleting)
+
+    return [path("run/", run)]
+
+
+def _look_at_actions(project, deleting, **changed):
+    given = {
+        "bodies": {"run/": [{"action": "list"}, {"action": "delete"}]},
+        "effect_of": lambda address, method, parameters: (
+            address.route == "run/"
+            and method == "POST"
+            and parameters["action"] == "delete"
+        ),
+        **changed,
+    }
+    return _look(project, _runs(deleting), **given)
+
+
+def test_a_function_tells_the_actions_of_one_address_apart(project):
+    # Arrange
+    refused = 403
+    # Act
+    visits = _look_at_actions(project, refused)
+    # Assert
+    assert [(v.parameters["action"], v.status) for v in visits if v.method == "POST"] == [
+        ("list", 200),
+        ("delete", 403),
+    ]
+
+
+@pytest.mark.parametrize("answered", [200, 405])
+def test_an_action_the_function_names_must_be_refused(project, answered):
+    # Arrange
+    what = "POST /apps/notes/run/ with {'action': 'delete'}"
+    # Act
+    message = said_by(lambda: _look_at_actions(project, answered))
+    # Assert
+    assert f"{what}: has an effect and answered {answered}, not 403 or 404" in message
+
+
+def test_a_function_can_ask_for_one_status(project):
+    # Arrange
+    def effect_of(address, method, parameters):
+        return 403 if parameters.get("action") == "delete" else None
+
+    # Act
+    message = said_by(lambda: _look_at_actions(project, 404, effect_of=effect_of))
+    # Assert
+    assert "answered 404, not 403" in message
+
+
+def test_a_function_that_names_no_request_fails(project):
+    # Arrange
+    def effect_of(address, method, parameters):
+        return parameters.get("action") == "remove"
+
+    # Act
+    message = said_by(lambda: _look_at_actions(project, 403, effect_of=effect_of))
+    # Assert
+    assert "effect_of named no request" in message
+
+
+def _two_refusals():
+    def missing(request):
+        return HttpResponse(status=404)
+
+    return [path("", _page), path("save/", missing), path("ask/", missing, name="ask")]
+
+
+def test_each_address_can_have_its_own_refusal(project):
+    # Arrange
+    effects = {"save/": 403, "ask": (403, 404)}
+    # Act
+    message = said_by(lambda: _look(project, _two_refusals(), effects=effects))
+    # Assert
+    assert [line.split(":")[0].strip() for line in message.splitlines()[1:]] == [
+        "POST /apps/notes/save/",
+        "PUT /apps/notes/save/",
+        "DELETE /apps/notes/save/",
+        "/apps/notes/save/",
+    ]
