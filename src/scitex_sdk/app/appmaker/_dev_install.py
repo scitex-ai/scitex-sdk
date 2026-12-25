@@ -42,7 +42,7 @@ def dev_install(
             "dev_install() needs requests: pip install scitex-sdk[all]"
         ) from exc
 
-    from ._validate import validate
+    from ._validate import package_dir, validate
 
     app_path = Path(app_dir).resolve()
 
@@ -52,7 +52,7 @@ def dev_install(
         return {"success": False, "errors": errors}
 
     # Read manifest for app name
-    manifest_path = app_path / "manifest.json"
+    manifest_path = package_dir(app_path) / "manifest.json"
     if not manifest_path.is_file():
         return {"success": False, "errors": ["manifest.json not found"]}
 

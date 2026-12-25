@@ -24,6 +24,8 @@ from ._app_layout import (
     _get_app_name,
     _get_frontend_type,
     _is_embedded_package,
+    package_dir,
+    project_dir,
     validate_structure,
 )
 from ._app_header import (
@@ -128,6 +130,8 @@ __all__ = [
     "css_files",
     "find_app_dirs",
     "normalize_group",
+    "package_dir",
+    "project_dir",
     "scan_app_header",
     "validate",
     "validate_app_header",
@@ -243,7 +247,10 @@ def validate_with_warnings(
     """
     errors: list[str] = []
     warnings: list[str] = []
-    root = Path(app_dir)
+    # The checks that read the manifest find the package themselves. Those that walk
+    # all files keep walking the folder they were given, so that nothing beside the
+    # package escapes them.
+    root = package_dir(app_dir)
     is_embedded = _is_embedded_package(root)
     frontend_type = _get_frontend_type(root)
 

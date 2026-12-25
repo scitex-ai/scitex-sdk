@@ -6,13 +6,19 @@ from ._comments import strip_css_comments, strip_html_comments
 import re
 from pathlib import Path
 
-from ._app_layout import _get_app_name
+from ._app_layout import _get_app_name, package_dir
 
 # A PROTECTED NAME ENDS WHERE THE NAME ENDS. `.stx-shell-sidebar` must not
 # match `.stx-shell-sidebar__header-compact`, which is an app's own BEM element.
 # The canonical rule (validate_css_canonical) has carried this since 0.15.2;
 # this one did not, and it is the function scitex-hub re-exports publicly.
 _NAME_END = r"(?![\w-])"
+
+#: The page a new app extends (see the block contract in the scitex-app skill).
+APP_SHELL = "scitex_sdk/app/app_shell.html"
+_EXTENDS_APP_SHELL = re.compile(
+    r"\{%\s*extends\s+['\"]" + re.escape(APP_SHELL) + r"['\"]"
+)
 
 # Frame selectors that app CSS must not style
 PROTECTED_SELECTORS = [
@@ -34,7 +40,7 @@ FORBIDDEN_BLOCK_OVERRIDES = [
 def validate_templates(app_dir: str | Path) -> list[str]:
     """Check template compliance with workspace frame rules."""
     errors = []
-    root = Path(app_dir)
+    root = package_dir(app_dir)
     app_name = _get_app_name(root)
     if not app_name:
         return errors
@@ -62,13 +68,19 @@ def validate_templates(app_dir: str | Path) -> list[str]:
     # One strip fixes both.
     content = strip_html_comments(raw)
 
-    # Must extend global_base.html
-    if "global_base.html" not in content:
-        errors.append("index.html must extend 'global_base.html'")
-
-    # Must have {% block content %}
-    if "block content" not in content:
-        errors.append("index.html must define {% block content %}")
+    # The SDK's page is the one to extend: a host puts its own frame there. Apps
+    # from before it extend the host's page directly, with a block of another name.
+    if _EXTENDS_APP_SHELL.search(content):
+        block = "scitex_app_content"
+    elif "global_base.html" in content:
+        block = "content"
+    else:
+        block = "scitex_app_content"
+        errors.append(
+            f"index.html must extend '{APP_SHELL}' (older apps: 'global_base.html')"
+        )
+    if not re.search(rf"\{{%-?\s*block\s+{block}\b", content):
+        errors.append(f"index.html must define {{% block {block} %}}")
 
     # Must NOT override frame blocks
     for block_name in FORBIDDEN_BLOCK_OVERRIDES:

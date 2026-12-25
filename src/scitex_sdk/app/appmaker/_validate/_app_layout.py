@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+#: Folders of a project that are never its Python package.
+_NOT_A_PACKAGE = {"node_modules", "tests", "docs", "examples", "dist", "build", "venv"}
+
 REQUIRED_FILES = [
     "apps.py",
     "views.py",
@@ -15,6 +18,44 @@ REQUIRED_FILES = [
 ]
 
 
+def package_dir(app_dir: str | Path) -> Path:
+    """The folder with the app's ``manifest.json``: *app_dir* itself, or one inside it.
+
+    ``scitex-sdk app init`` puts the Python package one folder below the project
+    (``my_app/my_app/manifest.json``, beside ``pyproject.toml``, ``LICENSE`` and
+    ``README.md``). Older apps keep everything in one folder. A check may be given
+    either folder of the first layout, or the one folder of the second.
+
+    With several candidates the one named like the project is taken. Without such
+    a one nothing is guessed: *app_dir* comes back, and the manifest is reported
+    as missing.
+    """
+    root = Path(app_dir)
+    if (root / "manifest.json").exists() or not root.is_dir():
+        return root
+    inner = [
+        folder
+        for folder in sorted(root.iterdir())
+        if folder.is_dir()
+        and not folder.name.startswith(".")
+        and folder.name not in _NOT_A_PACKAGE
+        and (folder / "manifest.json").is_file()
+    ]
+    if len(inner) > 1:
+        project = root.resolve().name.replace("-", "_")
+        inner = [folder for folder in inner if folder.name == project]
+    return inner[0] if len(inner) == 1 else root
+
+
+def project_dir(app_dir: str | Path) -> Path:
+    """The folder with ``LICENSE`` and ``README.md``: that of ``pyproject.toml``."""
+    package = package_dir(app_dir)
+    outer = package.resolve().parent
+    if not (package / "pyproject.toml").exists() and (outer / "pyproject.toml").is_file():
+        return outer
+    return package
+
+
 def validate_structure(app_dir: str | Path) -> list[str]:
     """Check that required files exist."""
     errors = []
@@ -23,21 +64,25 @@ def validate_structure(app_dir: str | Path) -> list[str]:
     if not root.exists():
         return [f"App directory does not exist: {root}"]
 
+    project = project_dir(root)
+    root = package_dir(root)
     is_embedded = _is_embedded_package(root)
     frontend_type = _get_frontend_type(root)
 
     # Core files always required
     always_required = ["views.py", "urls.py", "manifest.json"]
     # Standalone-only files (embedded packages have these at package root)
-    standalone_required = ["apps.py", "LICENSE", "README.md"]
+    standalone_required = {"apps.py": [root]}
+    # They describe the project, and the package may lie one folder below it.
+    standalone_required |= dict.fromkeys(["LICENSE", "README.md"], [root, project])
 
     for required in always_required:
         if not (root / required).exists():
             errors.append(f"Missing required file: {required}")
 
     if not is_embedded:
-        for required in standalone_required:
-            if not (root / required).exists():
+        for required, folders in standalone_required.items():
+            if not any((folder / required).exists() for folder in folders):
                 errors.append(f"Missing required file: {required}")
 
     # Check template pattern (skip for React/bridge apps and embedded packages)
