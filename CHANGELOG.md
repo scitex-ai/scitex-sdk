@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.41] - 2026-12-25
+
 ### Fixed
 
 - `scitex-sdk app validate` passes an app that `scitex-sdk app init` has just
