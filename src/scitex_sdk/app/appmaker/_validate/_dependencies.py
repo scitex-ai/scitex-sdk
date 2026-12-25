@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ._app_layout import package_dir
+
 
 def validate_dependencies(app_dir: str | Path) -> list[str]:
     """Check that manifest.json dependencies field is well-formed."""
     errors = []
-    root = Path(app_dir)
+    root = package_dir(app_dir)
     manifest_path = root / "manifest.json"
 
     if not manifest_path.exists():

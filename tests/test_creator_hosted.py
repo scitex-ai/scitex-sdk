@@ -297,6 +297,27 @@ def test_an_app_is_checked_as_it_lies_in_the_project(folder):
     )
 
 
+def test_a_fresh_app_passes_the_check(folder):
+    # Arrange
+    app_dir = post("create", GOOD).json()["app_dir"]
+    # Act
+    answer = post("validate-app", {"app_dir": app_dir})
+    # Assert
+    assert answer.json()["errors"] == []
+
+
+def test_a_linked_licence_beside_the_app_is_not_read(folder):
+    # Arrange
+    app_dir = post("create", GOOD).json()["app_dir"]
+    licence = (folder / "mine" / app_dir).parent / "LICENSE"
+    licence.unlink()
+    licence.symlink_to(folder / "elsewhere/manifest.json")
+    # Act
+    answer = post("validate-app", {"app_dir": app_dir})
+    # Assert
+    assert answer.json()["errors"] == ["Missing required file: LICENSE"]
+
+
 @pytest.mark.parametrize(
     "app_dir", ["/etc", "../elsewhere", "a/../../elsewhere", ".", "way", "way/deep"]
 )

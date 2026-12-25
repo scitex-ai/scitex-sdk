@@ -4,6 +4,17 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `scitex-sdk app validate` passes an app that `scitex-sdk app init` has just
+  made, for the project's folder and for the package inside it. It finds the
+  package by its `manifest.json`. Apps that keep everything in one folder are
+  checked as before.
+- The check of `index.html` accepts the page the maker writes, which extends
+  `scitex_sdk/app/app_shell.html`. `global_base.html` stays accepted for older
+  apps.
+- `scitex-sdk app publish` and `install-dev` take the project's folder as well.
+
 ## [0.5.40] - 2026-12-25
 
 ### Added

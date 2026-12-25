@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from ._app_layout import package_dir
+
 # THE ONE REQUIRED-KEY LIST. scitex_sdk.app.validator imports this rather than
 # declaring a second one — it declared its own for months, five keys against
 # these six, so `license` was required by the CLI and not by AppValidator and
@@ -56,7 +58,7 @@ def normalize_group(value: str | None) -> str | None:
 def validate_manifest(app_dir: str | Path) -> list[str]:
     """Check manifest.json schema and content."""
     errors = []
-    root = Path(app_dir)
+    root = package_dir(app_dir)
     manifest_path = root / "manifest.json"
 
     if not manifest_path.exists():
@@ -217,7 +219,7 @@ def validate_manifest_advisory(app_dir: str | Path) -> list[str]:
     escape the rule offered was to create the bug the name avoids.
     """
     warnings = []
-    root = Path(app_dir)
+    root = package_dir(app_dir)
     manifest_path = root / "manifest.json"
 
     if not manifest_path.exists():

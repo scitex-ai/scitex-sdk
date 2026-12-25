@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
+from scitex_sdk.app.appmaker._validate._app_layout import package_dir
 from scitex_sdk.app.appmaker._validate._css_tables import PROJECT_SHELL_IDS
 
 log = slogging.getLogger(__name__)
@@ -216,6 +217,7 @@ class AppValidator:
         for candidate in [
             self.app_path / "manifest.json",
             self.app_path / "_django" / "manifest.json",
+            package_dir(self.app_path) / "manifest.json",
         ]:
             if candidate.exists():
                 try:
@@ -264,6 +266,8 @@ class AppValidator:
             # Maybe the app_path IS the _django dir
             if (self.app_path / "views.py").exists():
                 django_dir = self.app_path
+            elif (package_dir(self.app_path) / "views.py").exists():
+                django_dir = package_dir(self.app_path)
             else:
                 self._result.add_warning(
                     "No _django/ directory found. "
