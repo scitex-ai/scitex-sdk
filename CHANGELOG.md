@@ -20,6 +20,11 @@ All notable changes to `scitex-sdk`.
 
 ### Fixed
 
+- The API refuses a number that a field cannot hold, and names the field and the
+  value. A decimal number sent to a field declared `integer` was cut without a
+  word: an app asked for 10.7 calculated with 10. Infinity and NaN, also in a
+  `number` field, are refused with status 400; some of them ended as an error
+  500, others reached the app. 10.0 stays 10.
 - The filter field shows its keys (`Ctrl+K`, `Esc`) only where there is a keyboard:
   not on a phone and not where a finger is the pointer.
 
