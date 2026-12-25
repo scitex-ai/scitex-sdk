@@ -283,7 +283,7 @@ def dump_inert_descriptor(plugin: ApiPlugin) -> str:
 
     Optional keys added after 0.5.0 are written only when they say something
     (``routes[].secret_fields``, a field's ``label`` and the plugin's ``places``
-    and ``made`` only when non-empty), so
+    and ``made`` only when non-empty, ``routes[].reads`` when it is not ``None``), so
     a plugin that does not use them produces exactly the descriptor 0.5.0 did and older SDKs keep
     reading it. A missing key parses back to its default.
     """
@@ -294,6 +294,8 @@ def dump_inert_descriptor(plugin: ApiPlugin) -> str:
     for route in data.get("routes", ()):
         if not route.get("secret_fields"):
             route.pop("secret_fields", None)
+        if route.get("reads") is None:  # () says something: it reads nothing unnamed
+            route.pop("reads", None)
     for optional in ("places", "made"):
         if not data.get(optional):
             data.pop(optional, None)
