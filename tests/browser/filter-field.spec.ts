@@ -24,6 +24,25 @@ async function mount(page: Page, theme: string, rootSize = 16) {
   await page.goto("http://sdk.test/");
   await expect(page.locator("#filter")).toBeVisible();
 }
+test.describe("the keyboard badge", () => {
+  test("stands in the field beside a keyboard", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 844 });
+    await mount(page, "light");
+    await expect(page.locator(".stx-filter-field__hint")).toBeVisible();
+  });
+  test("is hidden on a narrow page", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mount(page, "light");
+    await expect(page.locator(".stx-filter-field__hint")).toBeHidden();
+  });
+  test.describe("on a tablet", () => {
+    test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+    test("is hidden under a finger", async ({ page }) => {
+      await mount(page, "light");
+      await expect(page.locator(".stx-filter-field__hint")).toBeHidden();
+    });
+  });
+});
 for (const theme of ["light", "dark"]) {
   for (const width of [1440, 390]) {
     test(`filter lifecycle and geometry: ${theme}/${width}`, async ({ page }) => {

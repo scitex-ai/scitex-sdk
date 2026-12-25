@@ -32,8 +32,9 @@ PyYAML only; no web framework.
   the one file a host has to guard against its AIs.
 * **Places.** An app declares where it keeps what people told it, once, beside
   its operations (``build_plugin(..., places=[Place("data/surveys",
-  "confidential")])``). A host passes the places of ALL its apps to
-  :func:`check`: another package's operation may name the same file. A place
+  "confidential")])``). A host says once at start-up where ALL its apps keep
+  such material (:func:`use_places`): another package's operation may name the
+  same file. What an app passes to :func:`check` itself counts besides. A place
   decides where no rule does; a rule overrides a place only when it names the
   place itself or something inside it. A broader rule (``data/`` or ``*.csv``)
   was not a decision about the place: then the stricter of the two counts.
@@ -45,7 +46,8 @@ PyYAML only; no web framework.
 * **Links** count by where they lie and by where they lead, whichever is
   stricter; one that leads out of the project has the highest grade.
 * **Fails closed.** A grades file that cannot be read or does not validate
-  gives every file of the project the highest grade until it is fixed.
+  gives every file of the project the highest grade until it is fixed. So does
+  a host that cannot say at the moment where its apps keep such material.
 * **Who may receive what.** An AI destination has a *clearance*, the highest
   grade it may receive. :func:`check` answers whether one file or folder may go
   to one destination, and why not. A folder carries the highest grade of
@@ -64,7 +66,7 @@ import logging
 import os
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from pathlib import Path, PurePosixPath
@@ -107,6 +109,7 @@ __all__ = [
     "strictest",
     "unmarked",
     "use_levels",
+    "use_places",
     "with_rule",
 ]
 
@@ -432,15 +435,49 @@ def parse(text: str) -> tuple[Rule, ...]:
     return tuple(rules)
 
 
+#: Where the host's apps keep confidential material (:func:`use_places`).
+_host_places: Callable[[], Iterable[Place] | None] | None = None
+
+
+def use_places(provider: Callable[[], Iterable[Place] | None] | None = None) -> None:
+    """Name the places of all the host's apps, for a host at start-up.
+
+    *provider* is asked at every answer of this module, so it should remember
+    what it found. The places it returns count besides the ones a caller passes:
+    an app that asks :func:`check` itself then keeps the places of every other
+    app, too. ``None``, or an error, means that the host cannot say it at the
+    moment: every material counts as :func:`highest`, no project is public and
+    :func:`set_grade` writes nothing. That is not the same as no places, ``()``.
+
+    Without a provider (no host, or an older one) only the passed places count.
+    Every process of a host has to make the same call.
+    """
+    global _host_places
+    _host_places = provider
+
+
+def _with_the_hosts(places) -> tuple[Place, ...] | None:
+    """*places* and the host's; ``None`` while the host cannot name its own."""
+    if _host_places is None:
+        return tuple(places)
+    try:
+        found = _host_places()
+    except Exception:
+        logger.exception("the host cannot name the places of its apps, failing closed")
+        return None
+    return None if found is None else tuple(dict.fromkeys((*places, *found)))
+
+
 def all_public(root: Path | None, *, places=()) -> bool:
     """Whether every file of the project at *root* may go to anybody.
 
     By its rules, *places*, records and links, as :func:`check` decides; ``.git``
     is left out. A project without rules is :func:`unmarked`, so not public.
     """
-    if root is None or not rules_of(root):
+    known = _with_the_hosts(places)
+    if root is None or known is None or not rules_of(root):
         return False
-    return _reachable_grade(root, "", tuple(places), whole_project=True) == lowest()
+    return _reachable_grade(root, "", known, whole_project=True) == lowest()
 
 
 def rules_of(root: Path) -> tuple[Rule, ...] | None:
@@ -493,6 +530,14 @@ def grade_under(rules, relative: str, *, folder: bool = False, places=()) -> str
 
     From the names alone; :func:`check` also looks at what a folder holds.
     """
+    known = _with_the_hosts(places)
+    if known is None:
+        return highest()
+    return _grade_under(rules, relative, folder, known)
+
+
+def _grade_under(rules, relative: str, folder: bool, places) -> str:
+    """:func:`grade_under` with *places* being all there are."""
     if rules is None:
         return highest()
     relative = _key(relative)
@@ -511,7 +556,7 @@ def grade_under(rules, relative: str, *, folder: bool = False, places=()) -> str
     if folder:
         inside = [rule.grade for rule in rules if rule.lies_inside(relative)]
         inside += [
-            grade_under(rules, place.path, places=places)
+            _grade_under(rules, place.path, False, places)
             for place in places
             if relative == "" or place.folder.startswith(relative + "/")
         ]
@@ -645,7 +690,7 @@ def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool =
 
     def named(path: str, folder: bool) -> str:
         return strictest(
-            grade_under(rules, path, folder=folder, places=places),
+            _grade_under(rules, path, folder, places),
             recorded_above(root, path if folder else str(PurePosixPath(path).parent)),
         )
 
@@ -690,7 +735,7 @@ def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool =
                             visited.add(path)
                             waiting.append((Path(entry.path), path))
                     else:  # a rule like "*.pdf" names no folder
-                        grade = strictest(grade, grade_under(rules, path, places=places))
+                        grade = strictest(grade, _grade_under(rules, path, False, places))
                     if grade == worst:
                         break
     except OSError as exc:
@@ -707,9 +752,11 @@ def check(
     *relative* is a project-relative file or folder; *destination* names the
     AI in the refusal (its name for people). Apps call
     this before they send a project file to an AI themselves. *places* are the
-    :class:`Place` declarations of every app of the host.
+    app's own :class:`Place` declarations; the ones of all the host's apps count
+    as well (:func:`use_places`).
     """
-    grade = _reachable_grade(root, relative, tuple(places))
+    known = _with_the_hosts(places)
+    grade = highest() if known is None else _reachable_grade(root, relative, known)
     if may_receive(clearance, grade):
         return None
     return Refusal(_normal(relative), grade, clearance, destination)
@@ -795,7 +842,8 @@ def set_grade(
     the file stays as strict as it was.
 
     Raises:
-        GradesFileError: the grades file does not validate (fix it first).
+        GradesFileError: the grades file does not validate (fix it first), or the
+            host cannot name the places of its apps at the moment.
         ValueError: *grade* is not a grade.
         scitex_sdk.file_versions.FileBusy: the lock was not free in time.
         scitex_sdk.host.AccessError: ``.scitex`` or the file in it is a link.
@@ -805,8 +853,13 @@ def set_grade(
     rank(grade)
     if rules_of(root) is None:
         raise GradesFileError(f"{GRADES_FILE} does not validate; fix it first")
+    known = _with_the_hosts(places)
+    if known is None:
+        raise GradesFileError(
+            "which materials the apps keep confidential is not known at the moment; try again later"
+        )
     folder = (Path(root) / _normal(relative)).is_dir()
-    if only_if_ungraded and any(place.holds(relative) for place in places):
+    if only_if_ungraded and any(place.holds(relative) for place in known):
         return None
     was_graded = False
 
