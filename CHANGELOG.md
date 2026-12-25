@@ -11,6 +11,12 @@ All notable changes to `scitex-sdk`.
   `set_grade` itself then keeps the places of every other app, too. While the
   host cannot say it, every material counts as the highest grade. Without the
   call nothing changes.
+- `ApiOperation(reads=(...))` / `ApiRoute.reads`: an operation can say which
+  places of the project it reads, for example `("data/surveys",)`. `()` means
+  only files that its arguments name by their path; `None`, the default, means
+  that it does not say. A path outside the project is refused when the
+  operation is declared. The value is kept in the inert descriptor; a plugin
+  that does not use it writes the same descriptor as before.
 
 ### Fixed
 
