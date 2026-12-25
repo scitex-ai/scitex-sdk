@@ -14,6 +14,13 @@ All notable changes to `scitex-sdk`.
 
 ### Fixed
 
+- The filter field shows its keys (`Ctrl+K`, `Esc`) only where there is a keyboard:
+  not on a phone and not where a finger is the pointer.
+
+## [0.5.41] - 2026-12-25
+
+### Fixed
+
 - `scitex-sdk app validate` passes an app that `scitex-sdk app init` has just
   made, for the project's folder and for the package inside it. It finds the
   package by its `manifest.json`. Apps that keep everything in one folder are
