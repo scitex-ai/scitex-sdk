@@ -4,6 +4,8 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.42] - 2026-12-25
+
 ### Added
 
 - `scitex_sdk.grades.use_places(provider)`: a host names once, at start-up,
@@ -11,6 +13,8 @@ All notable changes to `scitex-sdk`.
   `set_grade` itself then keeps the places of every other app, too. While the
   host cannot say it, every material counts as the highest grade. Without the
   call nothing changes.
+
+## [0.5.41] - 2026-12-25
 
 ### Fixed
 
@@ -55,6 +59,8 @@ All notable changes to `scitex-sdk`.
   overrules a theme of the app at the next change between light and dark.
   `setupMonacoThemeObserver` and `setupMonacoTheme` return the function that
   ends it.
+- CI: the Python and frontend checks run on GitHub's own machines when the organization
+  variable `CI_CHECKS_RUNS_ON` says so. Releases stay on our runners.
 
 ## [0.5.39] - 2026-12-25
 
@@ -107,8 +113,6 @@ All notable changes to `scitex-sdk`.
 
 ### Changed
 
-- CI: the Python and frontend checks run on GitHub's own machines when the organization
-  variable `CI_CHECKS_RUNS_ON` says so. Releases stay on our runners.
 - The guide of the files SDK says that a directory alone does not choose local
   storage when an API token is set, and how to choose it.
 
