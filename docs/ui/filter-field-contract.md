@@ -28,7 +28,8 @@ focuses and selects the current visible filter; otherwise it picks the first
 visible one. Hidden panes cannot claim it. Escape clears the input, emits an
 input event, and blurs. Mouse focus/blur updates the same hint. Composition
 input is not intercepted. Colors use shared semantic tokens in both themes;
-the keyboard badge is deliberately subdued.
+the keyboard badge is deliberately subdued. On a phone, and where a finger is
+the pointer, the badge is hidden; the keys still work.
 
 The ownership audit and edit hooks use scitex-dev's existing provider SPI;
 filter UI belongs to the SDK just as headers do. Leaf CSS may size the outer
