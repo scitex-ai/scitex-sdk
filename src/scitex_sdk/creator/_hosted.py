@@ -69,12 +69,18 @@ def create(request, data: dict, folder: str, files: dict[str, str]) -> None:
         files_below.write_below(project.root, f"{folder}/{name}", content, parents=True)
 
 
+#: What the check reads in the folder above a package (``project_dir``).
+BESIDE = ("pyproject.toml", "LICENSE", "README.md")
+
+
 @contextmanager
 def app_copy(request, data: dict, *, write: bool) -> Iterator[Path]:
     """A private copy of the app ``data["app_dir"]``, to be checked in peace.
 
     The checks open files by path, and the user's programs may change the
-    project meanwhile. The copy holds only what lies in the project itself.
+    project meanwhile. The copy holds only what lies in the project itself. For an
+    app whose package lies one folder below its ``pyproject.toml`` the files that
+    describe it (:data:`BESIDE`) come along, so that the check finds them.
     """
     app_dir = data.get("app_dir")
     project = open_project(request, data, write=write)
@@ -82,10 +88,25 @@ def app_copy(request, data: dict, *, write: bool) -> Iterator[Path]:
         with files_below.open_folder_below(project.root, app_dir) as source:
             with TemporaryDirectory(prefix="scitex-app-") as place:
                 target = Path(place) / Path(app_dir).name
-                _copy(source, target, _Budget(), 0)
+                budget = _Budget()
+                _copy(source, target, budget, 0)
+                if len(Path(app_dir).parts) > 1:
+                    _copy_beside(project.root, app_dir, Path(place), budget)
                 yield target
     except FileNotFoundError:
         raise AccessError("This project has no such app folder.", 404) from None
+
+
+def _copy_beside(root, app_dir: str, place: Path, budget: _Budget) -> None:
+    """:data:`BESIDE` from the folder above the app, plain files only."""
+    with files_below.open_folder_below(root, str(Path(app_dir).parent)) as above:
+        for name in BESIDE:
+            try:
+                info = os.stat(name, dir_fd=above, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                _copy_file(above, name, place / name, budget)
 
 
 class _Budget:
@@ -97,6 +118,14 @@ class _Budget:
         self.bytes -= size
         if self.entries < 0 or self.bytes < 0:
             raise AccessError("This folder is too large for an app.", 413)
+
+
+def _copy_file(source: int, name: str, target: Path, budget: _Budget) -> None:
+    with files_below.open_file_below(source, name) as stream:
+        with target.open("wb") as copy:
+            while chunk := stream.read(1 << 20):
+                budget.take(size=len(chunk))
+                copy.write(chunk)
 
 
 def _copy(source: int, target: Path, budget: _Budget, depth: int) -> None:
@@ -112,11 +141,7 @@ def _copy(source: int, target: Path, budget: _Budget, depth: int) -> None:
             with files_below.open_folder_below(source, name) as below:
                 _copy(below, target / name, budget, depth + 1)
         elif stat.S_ISREG(info.st_mode):
-            with files_below.open_file_below(source, name) as stream:
-                with (target / name).open("wb") as copy:
-                    while chunk := stream.read(1 << 20):
-                        budget.take(size=len(chunk))
-                        copy.write(chunk)
+            _copy_file(source, name, target / name, budget)
         else:
             raise AccessError(f"“{name}” is a link. An app needs the file itself.", 403)
 

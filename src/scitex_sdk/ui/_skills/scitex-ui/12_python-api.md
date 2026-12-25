@@ -95,6 +95,7 @@ register_component(MyComponent.name, MyComponent)
 | `data-table` | Spreadsheet with selection, editing, virtual scroll, CSV import | app |
 | `dropdown` | Context menu dropdown attached to a trigger element | app |
 | `file-browser` | Tree view for navigating file hierarchies | app |
+| `file-saving` | Saves the file in an editor without overwriting others' changes | app |
 | `file-tabs` | Tab bar with drag-reorder and rename | app |
 | `media-viewer` | Display images, PDFs, diagrams with zoom/pan | app |
 | `monaco-editor` | Monaco code editor with diff support, themes, language detection | app |

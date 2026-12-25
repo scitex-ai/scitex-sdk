@@ -4,6 +4,52 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `scitex-sdk app validate` passes an app that `scitex-sdk app init` has just
+  made, for the project's folder and for the package inside it. It finds the
+  package by its `manifest.json`. Apps that keep everything in one folder are
+  checked as before.
+- The check of `index.html` accepts the page the maker writes, which extends
+  `scitex_sdk/app/app_shell.html`. `global_base.html` stays accepted for older
+  apps.
+- `scitex-sdk app publish` and `install-dev` take the project's folder as well.
+
+## [0.5.40] - 2026-12-25
+
+### Added
+
+- A new app gets `frame.html`: the page a Hub shows for a private app, in a
+  sandboxed frame, with values only. Its `views.py` can be loaded without
+  Django. Belongs together with the SciTeX Hub release that shows a person's
+  app as data: with an older SDK a new app shows a sentence there instead of its page.
+- `ui/ts/app/file-saving`: an editor saves without overwriting what somebody
+  else changed meanwhile. A line above the text says who changed the file and
+  offers to compare, to keep a copy or to take the other text, and unsaved text
+  stays in the browser per account. For apps that save while typing and apps
+  that save on command. English and Japanese. See `docs/ui/file-saving.md`.
+- `MonacoDiffEditor` takes `theme: null` and then leaves the theme of the page
+  as it is.
+- `scitex_sdk.host.person_word(user)`: an opaque word for one account, for what
+  a page keeps in the browser.
+
+### Fixed
+
+- `MonacoDiffEditor` shows the differences. They were never computed in a
+  bundled app, because the editor's worker never answered, and without the
+  toolbar the editor had no height. The computation runs in the page now, and
+  Monaco notes this once in the console.
+- Ordinary editors stay as they were: word suggestions from the text, links and
+  boxes around unusual characters come from the same worker and stay off unless
+  an app asks for them (`MONACO_QUIET_OPTIONS`).
+- `destroy()` of a Monaco editor or comparison ends following the page's theme.
+  All editors share one observer, so a comparison opened later no longer
+  overrules a theme of the app at the next change between light and dark.
+  `setupMonacoThemeObserver` and `setupMonacoTheme` return the function that
+  ends it.
+
+## [0.5.39] - 2026-12-25
+
 ### Added
 
 - `scitex_sdk.host.ProjectAccess` says who is asking: `role` (`"view"`,

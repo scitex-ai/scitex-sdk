@@ -26,7 +26,8 @@ export interface MonacoDiffEditorConfig extends BaseComponentConfig {
   language?: string;
   readOnly?: boolean;
   renderSideBySide?: boolean;
-  theme?: string;
+  /** Null: leave the page's theme as it is (Monaco has one for all editors). */
+  theme?: string | null;
   /** Show hunk navigation toolbar (prev/next buttons). Default false. */
   enableHunkNavigation?: boolean;
   /** Show accept/reject buttons per hunk. Requires enableHunkNavigation. Default false. */

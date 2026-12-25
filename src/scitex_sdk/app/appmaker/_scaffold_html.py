@@ -33,11 +33,6 @@ def _views_py(name, label, description):
 
 from __future__ import annotations
 
-from django.shortcuts import render
-
-from scitex_sdk.app.project_context import project_context
-from scitex_sdk.ui.mount import mount_context
-
 
 def _leaf_version():
     """Installed dist version for the header badge, or None when unknown.
@@ -56,7 +51,11 @@ def _leaf_version():
 
 
 def build_{name}_context(request, current_project=None):
-    """Context builder called by workspace registry for AJAX partial loads."""
+    """The values of the app's pages.
+
+    A Hub also runs this alone, in the author's workspace, for ``frame.html``:
+    keep imports of Django inside the views, and return plain values.
+    """
     return {{
         "current_project": current_project,
         "app_name": {literal(label)},
@@ -72,6 +71,11 @@ def build_{name}_context(request, current_project=None):
 
 def index_view(request):
     {docstring(f"Full page view for {label}.")}
+    from django.shortcuts import render
+
+    from scitex_sdk.app.project_context import project_context
+    from scitex_sdk.ui.mount import mount_context
+
     shared_context = project_context(request)
     context = build_{name}_context(
         request, current_project=shared_context.get("active_project")
@@ -321,6 +325,53 @@ copy component markup or implement its own dropdown.{{% endcomment %}}
 """
 
 
+def _frame_html(name, label):
+    """The page a Hub shows for a private app: values only.
+
+    A Hub shows a person's app in a sandboxed frame of its own origin. It puts
+    each value the app's program returned in the place of ``{{ name }}`` and
+    does nothing else: no template tags, no filters, no static files. Style and
+    script are therefore written in the page. ``index_partial.html`` stays the
+    template of the installed package.
+    """
+    title = markup(label)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+  body {{ margin: 0; padding: 1.5rem; font: 16px/1.6 system-ui, sans-serif; color: #1a2a40; background: #fff; }}
+  main {{ max-width: 48rem; margin: 0 auto; }}
+  code {{ background: #f3f2f0; padding: 0.1rem 0.3rem; border-radius: 4px; }}
+</style>
+</head>
+<body>
+<main>
+  <h1>{title}</h1>
+  <p>{{{{ app_description }}}}</p>
+  <ul id="features" data-items="{{{{ features }}}}"></ul>
+  <h2>Next</h2>
+  <ol>
+    <li>Change this page: <code>{name}/templates/{name}/frame.html</code></li>
+    <li>Return more values: <code>build_{name}_context</code> in <code>{name}/views.py</code></li>
+  </ol>
+</main>
+<script>
+  // A list or a dictionary arrives as JSON; textContent keeps it text.
+  const list = document.getElementById("features");
+  for (const text of JSON.parse(list.dataset.items || "[]")) {{
+    const item = document.createElement("li");
+    item.textContent = text;
+    list.append(item);
+  }}
+</script>
+</body>
+</html>
+"""
+
+
 def _app_css(name, label):
     return f"""/* Styles for {comment(label)} workspace app */
 
@@ -468,6 +519,7 @@ npm run build  # production build
   templates/{name}/    # HTML templates
     index.html         # Full page (extends SDK shell)
     index_partial.html # AJAX-loadable partial
+    frame.html         # Page a Hub shows for the private app (values only)
   static/{name}/css/   # Scoped stylesheets
   .agents/             # AI agent configuration
   LICENSE              # License file

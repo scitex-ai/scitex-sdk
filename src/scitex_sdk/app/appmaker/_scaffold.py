@@ -12,6 +12,7 @@ from ._scaffold_html import (
     _agents_json,
     _app_css,
     _apps_py,
+    _frame_html,
     _index_html,
     _index_partial_html,
     _manifest_json,
@@ -247,6 +248,7 @@ def _build_all_files(
     files[f"{name}/templates/{name}/index_partial.html"] = _index_partial_html(
         name, label, icon, react_mount=use_react
     )
+    files[f"{name}/templates/{name}/frame.html"] = _frame_html(name, label)
     files[f"{name}/static/{name}/css/{name}.css"] = _app_css(name, label)
     files[f"{name}/.agents/agents.json"] = _agents_json(name, label)
 

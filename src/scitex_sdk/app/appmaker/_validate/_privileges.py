@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ._app_layout import package_dir
+
 VALID_PRIVILEGE_TYPES = {"filesystem", "network", "api"}
 VALID_FILESYSTEM_SCOPES = {"project", "readonly", "none"}
 VALID_NETWORK_SCOPES = {"none", "allowlist"}
@@ -36,7 +38,7 @@ def validate_privileges(app_dir: str | Path) -> list[str]:
     format check.
     """
     errors = []
-    root = Path(app_dir)
+    root = package_dir(app_dir)
     manifest_path = root / "manifest.json"
 
     if not manifest_path.exists():
