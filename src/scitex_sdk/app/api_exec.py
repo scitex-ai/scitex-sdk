@@ -27,6 +27,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -166,6 +167,34 @@ _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
 
+def _number(value: Any, kind: str) -> int | float | None:
+    """``value`` as the declared kind of number, or ``None`` when it is not one.
+
+    ``int()`` alone would turn 10.7 into 10, and the app could not see it.
+    """
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(value) if kind == "integer" else float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if kind == "number":
+        return number if math.isfinite(number) else None
+    return None if isinstance(value, float) and number != value else number
+
+
+def _not_a_number(value: Any, kind: str, name: str) -> ApiProblem:
+    expected = "a whole number" if kind == "integer" else "a finite number"
+    shown = repr(value)
+    shown = shown if len(shown) <= 40 else shown[:39] + "…"
+    return ApiProblem(
+        400,
+        "api.invalid_parameter",
+        f"parameter {name!r} must be {expected} ({kind}), not {shown}",
+        errors=[{"field": name, "code": "invalid", "message": f"expected {kind}"}],
+    )
+
+
 def _coerce(value: Any, kind: str, name: str) -> Any:
     def bad():
         return ApiProblem(
@@ -179,20 +208,11 @@ def _coerce(value: Any, kind: str, name: str) -> Any:
         if not isinstance(value, str):
             raise bad()
         return value
-    if kind == "integer":
-        if isinstance(value, bool):
-            raise bad()
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            raise bad() from None
-    if kind == "number":
-        if isinstance(value, bool):
-            raise bad()
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            raise bad() from None
+    if kind in ("integer", "number"):
+        number = _number(value, kind)
+        if number is None:
+            raise _not_a_number(value, kind, name)
+        return number
     if kind == "boolean":
         if isinstance(value, bool):
             return value
