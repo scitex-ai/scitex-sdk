@@ -14,6 +14,11 @@ All notable changes to `scitex-sdk`.
   host cannot say it, every material counts as the highest grade. Without the
   call nothing changes.
 
+### Fixed
+
+- The filter field shows its keys (`Ctrl+K`, `Esc`) only where there is a keyboard:
+  not on a phone and not where a finger is the pointer.
+
 ## [0.5.41] - 2026-12-25
 
 ### Fixed

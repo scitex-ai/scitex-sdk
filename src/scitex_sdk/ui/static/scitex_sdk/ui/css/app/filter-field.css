@@ -56,6 +56,10 @@
   pointer-events: none;
   opacity: 0.6;
 }
+/* No keys to press on a phone or under a finger: the room is the text's. */
+@media (max-width: 600px), (pointer: coarse) {
+  .stx-filter-field > .stx-filter-field__hint { display: none; }
+}
 /* Safari on iPhone zooms the page when a smaller field gains focus. */
 @media (max-width: 767px) {
   .stx-filter-field { font-size: 16px; }
