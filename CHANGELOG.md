@@ -4,6 +4,14 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+### Added
+
+- `scitex_sdk.grades.use_places(provider)`: a host names once, at start-up,
+  where all its apps keep confidential material. An app that calls `check` or
+  `set_grade` itself then keeps the places of every other app, too. While the
+  host cannot say it, every material counts as the highest grade. Without the
+  call nothing changes.
+
 ### Fixed
 
 - `scitex-sdk app validate` passes an app that `scitex-sdk app init` has just
