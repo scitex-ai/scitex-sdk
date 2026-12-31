@@ -238,8 +238,43 @@ jobs:
           printf '[extend]\nuseDefault = true\n' > rules.toml
           for part in sdist wheel; do
             test ! -e "../scan/$part/.gitleaksignore"
-            ./gitleaks dir --redact --no-banner --config rules.toml --ignore-gitleaks-allow --max-archive-depth 8 "../scan/$part"
+            code=0
+            ./gitleaks dir --redact --no-banner --config rules.toml --ignore-gitleaks-allow --max-archive-depth 8 \
+              --exit-code 3 --report-format json --report-path "$part.json" "../scan/$part" || code=$?
+            test "$code" = 0 || test "$code" = 3
           done
+          # Unchanged files of public libraries in which the rules take program text for a key.
+          # Place, sha256, rule and number must all fit, or the release stops.
+          python3 -I - <<'P'
+          import collections, hashlib, json, pathlib, re, sys
+
+          ROWS = [
+              ("scitex_sdk/ui/static/scitex_sdk/ui/vendor/monaco-editor/vs/editor/editor.main.js", "90b588bc0b624e24052a576e1bcab2eaffec7bc666895188862eebd9c9745782", "generic-api-key", 1, "npm monaco-editor 0.52.2 min/vs/editor/editor.main.js"),
+              ("scitex_sdk/ui/static/scitex_sdk/ui/vendor/monaco-editor/vs/language/typescript/tsWorker.js", "ffdf8b0d4d41c145afae6919beba110336860759dce0bdadc2a145c06a1a48ed", "generic-api-key", 1, "npm monaco-editor 0.52.2 min/vs/language/typescript/tsWorker.js"),
+              ("scitex_sdk/ui/static/scitex_sdk/ui/vendor/xterm/xterm.js", "f0aea0f75f48559013ae6643c2479dd737d26da42d5524e6d2b70915ae6523c7", "generic-api-key", 1, "npm xterm 5.3.0 lib/xterm.js"),
+          ]
+
+          def check(rows, report, root, prefix):
+              faults, found = [], collections.Counter()
+              root = pathlib.Path(root).resolve()
+              known = {(path, rule): (total, count) for path, total, rule, count, origin in rows}
+              if len(known) != len(rows) or any(re.search(r"[*?\[\]]|^/|/$|\.\.", r[0]) or not re.fullmatch("[0-9a-f]{64}", r[1]) or not re.fullmatch("[a-z0-9-]+", r[2]) or r[3] < 1 or not r[4] for r in rows):
+                  return ["the table itself is not in order"]
+              for x in json.loads(pathlib.Path(report).read_text()):
+                  found[str(pathlib.Path(x["File"]).resolve()), x["RuleID"]] += 1
+              wanted = {(str(root / prefix / path), rule): v for (path, rule), v in known.items()}
+              for (path, rule), n in sorted(found.items()):
+                  total, count = wanted.get((path, rule), (None, 0))
+                  if total is None or n != count or hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest() != total:
+                      faults.append(f"{rule} {n} times in {path.removeprefix(str(root))}")
+              faults += [f"a row of the table fits nothing: {rule} {path.removeprefix(str(root))}" for path, rule in sorted(wanted.keys() - found.keys())]
+              return faults
+
+          source = [p.name for p in pathlib.Path("../scan/sdist").iterdir()]
+          faults = ["not one folder in the source archive"] if len(source) != 1 else [
+              *check(ROWS, "sdist.json", "../scan/sdist", source[0] + "/src"), *check(ROWS, "wheel.json", "../scan/wheel", ".")]
+          sys.exit("\n".join(faults) if faults else 0)
+          P
           code=0
           grep -rIlE '/home/[[:alnum:]_-]+/proj/' ../scan || code=$?
           case $code in
