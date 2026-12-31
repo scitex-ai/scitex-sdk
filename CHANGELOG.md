@@ -17,6 +17,7 @@ All notable changes to `scitex-sdk`.
 
 ### Fixed
 
+- Ship the upstream license and notice files for vendored Monaco Editor, xterm.js, and the xterm fit add-on.
 - The API refuses a number that a field cannot hold, and names the field and the
   value. A decimal number sent to a field declared `integer` was cut without a
   word: an app asked for 10.7 calculated with 10. Infinity and NaN, also in a

@@ -268,3 +268,41 @@ class CustomBuildHook(BuildHookInterface):
         )
     # Assert
     assert observation == (1, 1, expected, False)
+
+
+def test_distributions_include_vendored_ui_licenses(tmp_path):
+    import subprocess
+    import sys
+    import tarfile
+    import zipfile
+
+    # Arrange
+    root = Path(__file__).resolve().parents[3]
+    vendor = "scitex_sdk/ui/static/scitex_sdk/ui/vendor"
+    expected = {
+        f"{vendor}/monaco-editor/LICENSE",
+        f"{vendor}/monaco-editor/ThirdPartyNotices.txt",
+        f"{vendor}/xterm/LICENSE",
+        f"{vendor}/xterm/LICENSE.addon-fit",
+    }
+
+    # Act
+    subprocess.run(
+        [sys.executable, "-m", "build", "--no-isolation", "--outdir", str(tmp_path)],
+        cwd=root,
+        check=True,
+    )
+    with zipfile.ZipFile(next(tmp_path.glob("*.whl"))) as wheel:
+        wheel_files = set(wheel.namelist())
+    with tarfile.open(next(tmp_path.glob("*.tar.gz"))) as sdist:
+        sdist_files = {
+            member.name.partition("/src/")[2]
+            for member in sdist.getmembers()
+            if member.isfile()
+        }
+
+    # Assert
+    assert {"wheel": expected - wheel_files, "sdist": expected - sdist_files} == {
+        "wheel": set(),
+        "sdist": set(),
+    }
