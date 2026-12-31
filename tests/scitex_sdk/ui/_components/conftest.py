@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# File: /home/ywatanabe/proj/scitex-ui/tests/scitex_sdk/ui/_components/conftest.py
 
 """Per-component metadata tests — conftest.
 

@@ -38,6 +38,24 @@ from ._validators import (
 )
 
 
+def _validate_reads(reads, what: str) -> tuple | None:
+    """``reads`` as a tuple of plain project-relative paths, or ``None``."""
+    if reads is None:
+        return None
+    places = _strip_all(_require_elements(reads, str, what), what)
+    for place in places:
+        if (
+            place.startswith(("/", "~"))
+            or ".." in place.split("/")
+            or any(char in place for char in "*?[\\:")
+        ):
+            raise ApiPluginContractError(
+                f"{what} names {place!r}, which is not a plain path inside the "
+                "project, e.g. 'data/surveys' ('.' is the whole project)"
+            )
+    return places
+
+
 @dataclass(frozen=True)
 class ApiRoute:
     """One declared endpoint: what it takes, returns, needs and promises.
@@ -73,9 +91,15 @@ class ApiRoute:
     #: API key, a recovery code). A stored idempotent replay never keeps them:
     #: the replay answers ``<field>: null`` and ``<field>_redacted: true``.
     secret_fields: Sequence[str] = field(default_factory=tuple)
+    #: The places of the project this route may read
+    #: (:attr:`~.api_ops.ApiOperation.reads`); ``None``: it does not say.
+    reads: Sequence[str] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "path", _validate_path(self.path))
+        object.__setattr__(
+            self, "reads", _validate_reads(self.reads, f"reads of route {self.path!r}")
+        )
         object.__setattr__(self, "secret_fields", _strip_all(
             _require_elements(
                 self.secret_fields, str, f"secret_fields of route {self.path!r}"

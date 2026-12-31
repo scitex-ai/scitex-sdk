@@ -4,6 +4,25 @@ All notable changes to `scitex-sdk`.
 
 ## [Unreleased]
 
+## [0.5.43] - 2026-12-31
+
+### Added
+
+- `ApiOperation(reads=(...))` / `ApiRoute.reads`: an operation can say which
+  places of the project it reads, for example `("data/surveys",)`. `()` means
+  only files that its arguments name by their path; `None`, the default, means
+  that it does not say. A path outside the project is refused when the
+  operation is declared. The value is kept in the inert descriptor; a plugin
+  that does not use it writes the same descriptor as before.
+
+### Fixed
+
+- The API refuses a number that a field cannot hold, and names the field and the
+  value. A decimal number sent to a field declared `integer` was cut without a
+  word: an app asked for 10.7 calculated with 10. Infinity and NaN, also in a
+  `number` field, are refused with status 400; some of them ended as an error
+  500, others reached the app. 10.0 stays 10.
+
 ## [0.5.42] - 2026-12-25
 
 ### Added

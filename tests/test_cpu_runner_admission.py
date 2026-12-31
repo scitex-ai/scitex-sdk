@@ -11,8 +11,7 @@ DESTINATION = " ".join('''${{ needs.runner-admission.outputs.native_authorized =
     && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
     || fromJSON('["ubuntu-latest"]') }}'''.split())
 POOL = '["self-hosted","Linux","X64","scitex-org-cpu"]'
-# Only the checks follow CI_CHECKS_RUNS_ON; every release job asks for our pool. The
-# release calls frontend.yml with `ref`, so that file ignores the variable then.
+# The regular checks can select their runner pool through CI_CHECKS_RUNS_ON.
 REQUESTS = {
     'python-package.yml': "${{ vars.CI_CHECKS_RUNS_ON || '" + POOL + "' }}",
     'frontend.yml': "${{ (!inputs.ref && vars.CI_CHECKS_RUNS_ON) || '" + POOL + "' }}",
@@ -24,9 +23,6 @@ CPU_JOBS = [
     ('frontend.yml', 'vitest'),
     ('frontend.yml', 'header-browser'),
     ('app-ui-retirement.yml', 'published-consumer-graphs'),
-    ('pypi-publish-and-github-release-on-tag.yml', 'test'),
-    ('pypi-publish-and-github-release-on-tag.yml', 'build'),
-    ('pypi-publish-and-github-release-on-tag.yml', 'release'),
 ]
 
 
@@ -47,25 +43,30 @@ def test_cpu_jobs_require_admission_and_the_quarantine_aware_pool(filename, job_
 
 def test_tag_push_publishes_after_the_exact_source_and_tests_pass():
     # Arrange
-    path = WORKFLOWS / 'pypi-publish-and-github-release-on-tag.yml'
+    path = WORKFLOWS / "pypi-publish-and-github-release-on-tag.yml"
     # Act
-    jobs = yaml.safe_load(path.read_text())['jobs']
-    # Assert: a qualified tag push reaches the trusted-publishing job with no
-    # separate operator dispatch; the build it needs requires resolve + tests.
+    jobs = yaml.safe_load(path.read_text())["jobs"]
+    # Assert
     assert (
-        jobs['build']['needs'],
-        jobs['release']['needs'],
-        jobs['publish']['needs'],
-        jobs['publish'].get('if'),
-        jobs['publish']['environment']['name'],
-        jobs['publish']['permissions'],
-        'authorize-publication' in jobs,
+        jobs["prove"]["if"],
+        jobs["build"]["needs"],
+        jobs["inspect"]["needs"],
+        jobs["install"]["needs"],
+        jobs["publish"]["needs"],
+        jobs["github-release"]["needs"],
+        jobs["publish"].get("if"),
+        jobs["publish"]["environment"]["name"],
+        jobs["publish"]["permissions"],
+        {job["runs-on"] for job in jobs.values()},
     ) == (
-        ['resolve', 'test', 'frontend', 'runner-admission'],
-        ['resolve', 'build', 'publish', 'runner-admission'],
-        ['build'],
+        "github.event_name == 'push' || github.ref == 'refs/heads/main'",
+        "prove",
+        "build",
+        ["build", "inspect"],
+        ["prove", "build", "inspect", "install"],
+        ["prove", "build", "inspect", "publish"],
         None,
-        'pypi',
-        {'id-token': 'write'},
-        False,
+        "pypi",
+        {"contents": "read", "id-token": "write"},
+        {"ubuntu-24.04"},
     )

@@ -46,6 +46,7 @@ from .api_plugin import (
     Pagination,
     RateLimit,
 )
+from .api_plugin._route import _validate_reads
 from .api_rules import (
     CONTRACT_MAJOR,
     RESERVED_PACKAGES,
@@ -137,9 +138,19 @@ class ApiOperation:
     #: Fields of the answer's ``data`` that carry a one-time secret; a stored
     #: idempotent replay redacts them (API-I001, :func:`redact_secrets`).
     secret_fields: Sequence[str] = field(default_factory=tuple)
+    #: The places of the project the operation may read, as paths inside it
+    #: (``("data/surveys",)``), those with results of earlier runs included.
+    #: ``()``: it reads only files its arguments name by their path. An argument
+    #: that is a NAME or an id is not a path: declare the place it lies in.
+    #: ``None``: the operation does not say, and a host that limits what a
+    #: caller may see has to expect that it reads everything.
+    reads: Sequence[str] | None = None
 
     def __post_init__(self) -> None:
         oid = f"{self.package}.{self.resource}.{self.verb}"
+        object.__setattr__(
+            self, "reads", _validate_reads(self.reads, f"reads of operation {oid!r}")
+        )
         if self.exposure is None:
             default = "public_eligible" if self.public else "member"
             object.__setattr__(self, "exposure", default)
@@ -274,6 +285,7 @@ class ApiOperation:
             summary=self.summary,
             operation_id=self.operation_id,
             secret_fields=tuple(self.secret_fields),
+            reads=self.reads,
         )
 
     def _schema_name(self, suffix: str) -> str:
@@ -401,6 +413,7 @@ def operation_of(plugin: ApiPlugin, route: ApiRoute) -> ApiOperation:
         public=bool(route.auth.public),
         exposure=route.auth.exposure,
         secret_fields=tuple(route.secret_fields),
+        reads=route.reads,
     )
     expected_scopes = () if op.public else (op.scope,)
     # A descriptor written before routes carried their operationId has none;
