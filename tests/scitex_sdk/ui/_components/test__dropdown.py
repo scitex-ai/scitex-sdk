@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# File: /home/ywatanabe/proj/scitex-ui/tests/scitex_sdk/ui/_components/test__dropdown.py
 
 """Tests for scitex_sdk.ui._components._dropdown."""
 
