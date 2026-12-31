@@ -1,367 +1,347 @@
 name: release
 
-# SDK-owned App/UI source, frontend, and artifact gates precede publication.
-# [all] must resolve normally against published dependencies; the actual
-# wheel installation and ownership gates below determine release readiness.
-#
-# TRUSTED PUBLISHING matches on (repository, workflow FILENAME, environment).
-# This file must keep its name (pypi-p...-tag.yml) and the publish job must keep
-# `environment: pypi`, or the PyPI trust config for scitex-sdk will not match.
-# The operator registers the PyPI project + trusted publisher for
-# (scitex-ai/scitex-sdk, pypi-p...-tag.yml, pypi) BEFORE the first tag is pushed.
-# A version tag pushed on the current main commit publishes: the tag must be
-# the exact main commit, match the package version, and pass every test and
-# artifact gate below before the OIDC publish job runs. workflow_dispatch from
-# main re-runs the same release for an existing tag on the current main commit.
-
+# The one release program of all SciTeX packages, on GitHub's own machines.
+# A tag vX.Y.Z goes to PyPI only after four jobs, each on its own machine:
+#   prove    the tag is a step of main, made by one pull request of this
+#            repository, and every check in NEEDED is green for these files
+#   build    makes one wheel and one source archive
+#   inspect  reads the archives, runs nothing of them, and fixes their sums
+#   install  installs and imports the wheel
+# publish uploads only the files with those sums.
+# PyPI trusts this file name and the environment "pypi": rename neither.
+# Client words and personal data are checked before the tag, never in public.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Existing release tag on the current protected main commit (vX.Y.Z)'
+      tag:
+        description: An existing tag vX.Y.Z that is not on PyPI yet
         required: true
         type: string
 
-permissions:
-  contents: read
-
+permissions: {}
+defaults:
+  run:
+    shell: bash
 concurrency:
-  group: sdk-release-${{ inputs.version || github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  resolve:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  prove:
+    # By hand only from main, so that no other branch can bring its own program.
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
-      version: ${{ steps.source.outputs.version }}
-      commit: ${{ steps.source.outputs.commit }}
+      commit: ${{ steps.commit.outputs.commit }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: The tag has the form vX.Y.Z
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]]'
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Resolve the immutable release source
-        id: source
-        env:
-          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+      - id: commit
+        name: The commit is a step of main itself, with this version and its notes
         run: |
           set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          case "$GITHUB_EVENT_NAME" in
-            push) test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG" ;;
-            workflow_dispatch) test "$GITHUB_REF" = refs/heads/main ;;
-            *) exit 1 ;;
-          esac
-          release_commit=$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")
-          workflow_commit=$(git rev-parse --verify "${GITHUB_SHA}^{commit}")
-          main_commit=$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')
-          test "$release_commit" = "$workflow_commit"
-          test "$release_commit" = "$main_commit"
-          printf 'version=%s\ncommit=%s\n' "$RELEASE_TAG" "$release_commit" >> "$GITHUB_OUTPUT"
-
-  runner-admission:
-    uses: scitex-ai/.github/.github/workflows/runner-admission.yml@d7d96c34d68cdfbb5503a933591f7748b5aa30ee
-    permissions: {}
-    with:
-      runs_on: '["self-hosted","Linux","X64","scitex-org-cpu"]'
-
-  frontend:
-    needs: resolve
-    uses: ./.github/workflows/frontend.yml
-    with:
-      ref: ${{ needs.resolve.outputs.commit }}
-
-  test:
-    needs: [resolve, runner-admission]
-    runs-on: >-
-      ${{ needs.runner-admission.outputs.native_authorized == 'true'
-          && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
-          || fromJSON('["ubuntu-latest"]') }}
-    strategy:
-      # Fresh Python/dependency trees share the runner disk. Bound I/O fan-out
-      # instead of changing the subprocess deadlines or dropping a version.
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.resolve.outputs.commit }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Isolate release state and caches
-        run: |
-          set -euo pipefail
-          release_state="$RUNNER_TEMP/scitex-sdk-release-${GITHUB_JOB}-${{ matrix.python-version }}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          mkdir -p "$release_state/scitex" "$release_state/pycache" \
-            "$release_state/pip-cache" "$release_state/tmp"
-          printf '%s\n' "SCITEX_DIR=$release_state/scitex" \
-            "PYTHONPYCACHEPREFIX=$release_state/pycache" \
-            "PIP_CACHE_DIR=$release_state/pip-cache" \
-            "TMPDIR=$release_state/tmp" >> "$GITHUB_ENV"
-      - name: Use a job-owned Python tool cache
-        run: |
-          tool_cache="$RUNNER_TEMP/scitex-sdk-release-python-tools-${{ matrix.python-version }}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          mkdir -p "$tool_cache"
-          printf '%s\n' "RUNNER_TOOL_CACHE=$tool_cache" \
-            "AGENT_TOOLSDIRECTORY=$tool_cache" >> "$GITHUB_ENV"
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
-        id: python
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Create an isolated test environment
+          commit=$(git rev-parse HEAD)
+          git rev-list --first-parent origin/main > "$RUNNER_TEMP/main.txt"
+          grep -qx "$commit" "$RUNNER_TEMP/main.txt" || { echo "::error::$TAG is not a step of main"; exit 1; }
+          python3 -I - "$TAG" <<'P'
+          import sys, tomllib
+          version = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          sys.exit(None if "v" + version == sys.argv[1] else f"pyproject.toml says {version}")
+          P
+          mkdir "$RUNNER_TEMP/notes"
+          awk -v v="${TAG#v}" 'index($0, "## [" v "]") == 1 {p=1; next} p && /^## \[/ {exit} p' CHANGELOG.md > "$RUNNER_TEMP/notes/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes/notes.md" || { echo "::error::CHANGELOG.md says nothing about ${TAG#v}"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Every needed check ran and is green for exactly these files
         env:
-          SDK_SETUP_PYTHON: ${{ steps.python.outputs.python-path }}
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
         run: |
-          if [ ! -x "$SDK_SETUP_PYTHON" ]; then
-            echo "::error::setup-python did not provide the selected executable"
-            exit 1
-          fi
-          "$SDK_SETUP_PYTHON" -I -c 'import sys; assert sys.version_info[:2] == tuple(map(int, sys.argv[1].split(".")))' '${{ matrix.python-version }}'
-          "$SDK_SETUP_PYTHON" -I -S scripts/ci-store-environment.py -- \
-            "$SDK_SETUP_PYTHON" -m venv "$RUNNER_TEMP/scitex-sdk-release-tests-${{ matrix.python-version }}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          printf '%s\n' "$RUNNER_TEMP/scitex-sdk-release-tests-${{ matrix.python-version }}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/bin" >> "$GITHUB_PATH"
+          python3 -I - <<'P'
+          import json, os, subprocess, sys
 
-      - name: Install dependencies
-        run: |
-          python3 -I -S scripts/ci-store-environment.py -- bash -euo pipefail <<'SDK_PHASE'
-          python -m pip install --upgrade pip
-          # Contributor groups preserve runtime-only [all]. The project API
-          # has a separate real all-extra resolution gate below.
-          python -m pip install -e ".[gui,chat,mcp,cli]" --group dev
-          SDK_PHASE
+          CLA = ".github/workflows/cla-required.yml"
+          NEEDED = [
+              "pytest-matrix / pytest-matrix-on-ubuntu-py3.11",
+              "pytest-matrix / pytest-matrix-on-ubuntu-py3.12",
+              "pytest-matrix / pytest-matrix-on-ubuntu-py3.13",
+              "import-smoke / import-smoke-on-ubuntu-py3-12",
+              "audit",
+              "docs-sphinx",
+          ]
+          repo, commit = os.environ["GITHUB_REPOSITORY"], os.environ["COMMIT"]
 
-      - name: Run tests
-        run: |
-          python3 -I -S scripts/ci-store-environment.py -- bash -euo pipefail <<'SDK_PHASE'
-          python -m pytest tests/
-          SDK_PHASE
+          def run(*command):
+              return subprocess.run(command, check=True, capture_output=True, text=True).stdout
 
-      - name: Run strict project-access controls with synthetic in-memory data
-        env:
-          SCITEX_ACCESS_STRICT: "1"
-        run: |
-          python3 -I -S scripts/ci-store-environment.py -- bash -euo pipefail <<'SDK_PHASE'
-          python -m pytest tests/scitex_sdk/app/test_access_django.py tests/scitex_sdk/app/api_access/test___init__.py
-          SDK_PHASE
+          def git(*command):
+              return run("git", *command).split()
+
+          def api(path, key=None):
+              pages = json.loads(run("gh", "api", "--paginate", "--slurp", f"repos/{repo}/{path}"))
+              return [item for page in pages for item in (page[key] if key else page)]
+
+          def own(end):
+              return (end["repo"] or {}).get("full_name") == repo
+
+          pulls = [p for p in api(f"commits/{commit}/pulls?per_page=100")
+                   if p["merged_at"] and p["merge_commit_sha"] == commit
+                   and p["base"]["ref"] == "main" and own(p["base"]) and own(p["head"])]
+          if len(pulls) != 1:
+              sys.exit(f"{len(pulls)} merged pull requests of this repository made {commit}, not one")
+          pull = pulls[0]
+          head, files = pull["head"]["sha"], git("rev-parse", commit + "^{tree}")
+          # After the merge a run no longer names its pull request, so no other one may have had this head.
+          same = [p["number"] for p in api("pulls?state=all&per_page=100") if p["head"]["sha"] == head]
+          if same != [pull["number"]]:
+              sys.exit(f"pull requests {same} share the tested commit {head}")
+          # Nor may this one have been moved to main from another branch after its checks.
+          if any(e["event"] == "base_ref_changed" for e in api(f"issues/{pull['number']}/events?per_page=100")):
+              sys.exit(f"pull request {pull['number']} was moved from one branch to another")
+          # The checks ran on head merged into main as it stood then: each such merge must give these files.
+          before = git("rev-list", "--first-parent", commit + "^1")
+          for base in before[:10]:
+              if git("merge-tree", "--write-tree", base, head) != files:
+                  sys.exit(f"tested on {base[:12]}, the files were not the ones of {commit}")
+
+          green, cla, bad = set(), False, []
+          for item in api(f"actions/runs?head_sha={head}&per_page=100", "workflow_runs"):
+              path = item["path"].split("@")[0]
+              if not own({"repo": item["head_repository"]}) or item["head_branch"] != pull["head"]["ref"]:
+                  continue
+              if item["event"] != ("pull_request_target" if path == CLA else "pull_request"):
+                  continue
+              if item["conclusion"] != "success":
+                  bad.append(f"{path}: {item['conclusion'] or item['status']}")
+              jobs = {j["name"] for j in api(f"actions/runs/{item['id']}/jobs?filter=latest&per_page=100", "jobs") if j["conclusion"] == "success"}
+              if path == CLA:
+                  cla = any(j.endswith("CLAssistant") for j in jobs)
+              else:
+                  green |= jobs
+          missing = [n for n in NEEDED if not any(g == n or g.endswith(" / " + n) for g in green)] + ([] if cla else ["CLA"])
+          print(f"pull request {pull['number']}, tested commit {head}, bases tried {len(before[:10])}, green jobs {len(green)}")
+          if bad or missing:
+              sys.exit(f"not green: {bad}; not run or skipped: {missing}")
+          P
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes/
+          if-no-files-found: error
 
   build:
-    needs: [resolve, test, frontend, runner-admission]
-    runs-on: >-
-      ${{ needs.runner-admission.outputs.native_authorized == 'true'
-          && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
-          || fromJSON('["ubuntu-latest"]') }}
+    needs: prove
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     outputs:
-      version: ${{ needs.resolve.outputs.version }}
+      artifact: ${{ steps.keep.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ needs.prove.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Isolate release state and caches
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Build into an empty folder
         run: |
           set -euo pipefail
-          release_state="$RUNNER_TEMP/scitex-sdk-release-${GITHUB_JOB}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          mkdir -p "$release_state/scitex" "$release_state/pycache" \
-            "$release_state/pip-cache" "$release_state/tmp"
-          printf '%s\n' "SCITEX_DIR=$release_state/scitex" \
-            "PYTHONPYCACHEPREFIX=$release_state/pycache" \
-            "PIP_CACHE_DIR=$release_state/pip-cache" \
-            "TMPDIR=$release_state/tmp" >> "$GITHUB_ENV"
-      - name: Use a job-owned Python tool cache
-        run: |
-          tool_cache="$RUNNER_TEMP/scitex-sdk-release-build-python-tools-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          mkdir -p "$tool_cache"
-          printf '%s\n' "RUNNER_TOOL_CACHE=$tool_cache" \
-            "AGENT_TOOLSDIRECTORY=$tool_cache" >> "$GITHUB_ENV"
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        id: python
-        with:
-          python-version: "3.12"
-      - name: Build wheel + sdist
-        env:
-          SDK_SETUP_PYTHON: ${{ steps.python.outputs.python-path }}
-        run: |
-          if [ ! -x "$SDK_SETUP_PYTHON" ]; then
-            echo "::error::setup-python did not provide the selected executable"
-            exit 1
-          fi
-          "$SDK_SETUP_PYTHON" -I -c 'import sys; assert sys.version_info[:2] == (3, 12)'
-          python3 -I -S scripts/ci-store-environment.py -- bash -euo pipefail <<'SDK_PHASE'
-          python -m pip install --upgrade pip build
-          python -m build
-          # fail-loud: an empty dist/ must stop the pipeline here.
-          ls -1 dist/*.whl dist/*.tar.gz >/dev/null
-          SDK_PHASE
-
-      - name: Verify source, sdist, wheel, and frontend package identity
-        env:
-          SDK_RELEASE_TAG: ${{ needs.resolve.outputs.version }}
-        run: |
-          python3 -I -S scripts/ci-store-environment.py -- bash -euo pipefail <<'SDK_PHASE'
-          python scripts/verify-artifacts.py --source . --wheel dist/scitex_sdk-*.whl --sdist dist/scitex_sdk-*.tar.gz --tag "$SDK_RELEASE_TAG"
-          SDK_PHASE
-
-      - name: Resolve the actual all-extra wheel with published dependencies
-        run: |
-          python3 -I -S scripts/ci-store-environment.py -- bash -euo pipefail <<'SDK_PHASE'
-          set -euo pipefail
-          # This is a release gate, not a metadata override or --no-deps install.
-          wheel=$(realpath dist/scitex_sdk-*.whl)
-          python -m venv "$RUNNER_TEMP/scitex-sdk-all-resolution"
-          py="$RUNNER_TEMP/scitex-sdk-all-resolution/bin/python"
-          "$py" -m pip install --upgrade pip
-          "$py" -m pip install "$wheel[all]"
-          "$py" -m pip check
-          # SDK direct ownership remains mandatory. Transitive legacy owners
-          # are observable during sequential bootstrap, never retirement proof.
-          "$py" scripts/ownership_gate.py --mode bootstrap-observation \
-            --graph sdk-all --output "$RUNNER_TEMP/sdk-bootstrap-ownership.json"
-          printf '%s\n' '### Dependency retirement remains incomplete' \
-            'Normal SDK [all] resolution and pip check passed; inspect the ownership report.' \
-            'Repository archival is administrative state, not dependency/migration evidence.' \
-            'The separate retirement workflow must pass every registered consumer graph.' >> "$GITHUB_STEP_SUMMARY"
-          SDK_PHASE
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: sdk-bootstrap-ownership
-          path: ${{ runner.temp }}/sdk-bootstrap-ownership.json
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          python -m pip install --quiet build==1.6.1
+          python -m build --outdir "$RUNNER_TEMP/dist"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: keep
         with:
           name: dist
-          path: dist/
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+
+  inspect:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - name: One wheel and one source archive, right name, version and parts
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -- *) > sums.txt
+          python3 -I - <<'P'
+          import email, os, pathlib, re, sys, tarfile, zipfile
+
+          def plain(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+          project, version = plain(os.environ["GITHUB_REPOSITORY"].split("/")[1]), os.environ["TAG"][1:]
+          files = sorted(p.name for p in pathlib.Path("dist").iterdir())
+          if len(files) != 2 or not files[0].endswith("-py3-none-any.whl") or not files[1].endswith(".tar.gz"):
+              sys.exit(f"unexpected files: {files}")
+          wheel, source = zipfile.ZipFile("dist/" + files[0]), tarfile.open("dist/" + files[1])
+          # Every entry is read exactly once: no name twice, also not by another spelling, and no links.
+          for names in (wheel.namelist(), source.getnames()):
+              clean = [n.removesuffix("/") for n in names]
+              if any(n != os.path.normpath(n) or n.startswith(("/", "..")) or re.search(r'[\\:*?"<>|\x00-\x1f]', n) for n in clean):
+                  sys.exit("an archive holds a name in an unusual spelling")
+              if len({n.casefold() for n in clean}) != len(clean):
+                  sys.exit("an archive holds one name twice")
+          if not all(m.isreg() or m.isdir() for m in source.getmembers()):
+              sys.exit("the source archive holds something else than files and folders")
+          wheel.extractall("scan/wheel")
+          source.extractall("scan/sdist", filter="data")
+          papers = [*pathlib.Path("scan/wheel").glob("*.dist-info/METADATA"), *pathlib.Path("scan/sdist").glob("*/PKG-INFO")]
+          if len(papers) != 2:
+              sys.exit(f"{len(papers)} metadata files, not 2")
+          for paper in papers:
+              data = email.message_from_string(paper.read_text(encoding="utf-8"))
+              if (plain(data["Name"]), data["Version"]) != (project, version):
+                  sys.exit(f"{paper} says {data['Name']} {data['Version']}, not {project} {version}")
+              for text in data.get_all("Requires-Dist") or []:
+                  name = plain(re.match(r"[A-Za-z0-9._-]+", text)[0])
+                  marker = text.partition(";")[2]
+                  # Only behind an extra that a user has to ask for, on no system and no Python by itself.
+                  if name in ("pymupdf", "fitz") and (not re.search(r"\bextra\s*==\s*[\"'][A-Za-z0-9]", marker) or re.search(r"\bor\b", marker)):
+                      sys.exit(f"needs {text}")
+          P
+      - name: No secret and no path of our machines
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --output g.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz
+          echo "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  g.tar.gz" | sha256sum --check --strict
+          mkdir empty
+          tar -xzf g.tar.gz -C empty gitleaks
+          cd empty
+          # Only its own rules count, nothing that the archives bring along.
+          printf '[extend]\nuseDefault = true\n' > rules.toml
+          for part in sdist wheel; do
+            test ! -e "../scan/$part/.gitleaksignore"
+            ./gitleaks dir --redact --no-banner --config rules.toml --ignore-gitleaks-allow --max-archive-depth 8 "../scan/$part"
+          done
+          code=0
+          grep -rIlE '/home/[[:alnum:]_-]+/proj/' ../scan || code=$?
+          case $code in
+            0) echo "::error::The files above name a folder of our machines"; exit 1 ;;
+            1) echo "no path of our machines" ;;
+            *) echo "::error::The archives could not be read"; exit 1 ;;
+          esac
+      - id: sums
+        name: The sums of what was inspected
+        run: |
+          set -euo pipefail
+          test "$(wc -l < sums.txt)" = 2
+          (cd dist && sha256sum --check --strict ../sums.txt)
+          { echo "sums<<END"; cat sums.txt; echo "END"; } >> "$GITHUB_OUTPUT"
+          cat sums.txt >> "$GITHUB_STEP_SUMMARY"
+
+  install:
+    needs: [build, inspect]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: The inspected wheel installs and imports
+        env:
+          SUMS: ${{ needs.inspect.outputs.sums }}
+        run: |
+          set -euo pipefail
+          test -n "$SUMS"
+          test "$(cd dist && sha256sum -- *)" = "$SUMS"
+          python -m venv new
+          new/bin/pip install --quiet twine==7.0.0
+          new/bin/twine check --strict dist/*
+          rm -r new
+          python -m venv new
+          new/bin/pip install --quiet dist/*.whl
+          new/bin/pip check
+          python -m zipfile -l dist/*.whl > list.txt
+          packages=$(sed -nE 's#^([A-Za-z0-9_]+)/__init__\.py .*#\1#p' list.txt)
+          test -n "$packages"
+          for package in $packages; do
+            new/bin/python -I -c 'import importlib, sys; print("imports", importlib.import_module(sys.argv[1]).__name__)' "$package"
+          done
 
   publish:
-    needs: [build]
-    # Trusted publishing uses a Docker action; the CPU pool includes nodes
-    # without Docker. Keep this job on the existing dedicated Docker runner.
-    runs-on: [self-hosted, Linux, X64, scitex-docker]
+    needs: [prove, build, inspect, install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment:
       name: pypi
-      url: https://pypi.org/p/scitex-sdk
     permissions:
+      contents: read
       id-token: write
     steps:
-      - name: Prepare an exclusive mounted-workspace artifact directory
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
-          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
-          [[ "$GITHUB_JOB" == "publish" || "$GITHUB_JOB" == "release" ]]
-          packages_dir=".scitex-sdk-release-dist-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
-          # Atomic exclusive creation: no residual files or existing symlink is reused.
-          mkdir -- "$GITHUB_WORKSPACE/$packages_dir"
-          printf '%s\n' "SDK_RELEASE_PACKAGES_DIR=$packages_dir" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: dist
-          path: ${{ env.SDK_RELEASE_PACKAGES_DIR }}
-      - name: Verify the exact current distributions before delivery
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - name: The inspected files, all of them and no others, and the tag has not moved
         env:
-          SDK_RELEASE_TAG: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          SUMS: ${{ needs.inspect.outputs.sums }}
+          COMMIT: ${{ needs.prove.outputs.commit }}
         run: |
           set -euo pipefail
-          expected_dir=".scitex-sdk-release-dist-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
-          [[ "$SDK_RELEASE_PACKAGES_DIR" == "$expected_dir" ]]
-          folder="$GITHUB_WORKSPACE/$expected_dir"
-          [[ -d "$folder" && ! -L "$folder" ]]
-          [[ "$SDK_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([A-Za-z0-9.+-]*)$ ]]
-          version="${SDK_RELEASE_TAG#v}"
-          wheel_name="scitex_sdk-${version}-py3-none-any.whl"
-          sdist_name="scitex_sdk-${version}.tar.gz"
-          # Include hidden entries: stale attestations, directories and extra files refuse.
-          shopt -s nullglob dotglob
-          files=("$folder"/*)
-          [[ "${#files[@]}" -eq 2 ]]
-          for path in "${files[@]}"; do
-            [[ "$path" == "$folder/$wheel_name" || "$path" == "$folder/$sdist_name" ]]
-            [[ -f "$path" && ! -L "$path" ]]
-          done
-          printf 'Verified exact distributions: %s %s\n' "$wheel_name" "$sdist_name"
-      - name: Publish to PyPI (trusted publishing)
-        uses: pypa/gh-action-pypi-publish@release/v1
+          test -n "$SUMS"
+          test -n "$COMMIT"
+          test "$(cd dist && sha256sum -- *)" = "$SUMS"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
-          packages-dir: ${{ env.SDK_RELEASE_PACKAGES_DIR }}
+          packages-dir: dist/
 
-  release:
-    needs: [resolve, build, publish, runner-admission]
-    runs-on: >-
-      ${{ needs.runner-admission.outputs.native_authorized == 'true'
-          && fromJSON('{"group":"Organization","labels":["self-hosted","Linux","X64","scitex-org-cpu"]}')
-          || fromJSON('["ubuntu-latest"]') }}
+  github-release:
+    needs: [prove, build, inspect, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
-          persist-credentials: false
-      - name: Prepare an exclusive mounted-workspace artifact directory
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: notes
+          path: notes
+      - name: The same files, the same commit, then the page of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SUMS: ${{ needs.inspect.outputs.sums }}
+          COMMIT: ${{ needs.prove.outputs.commit }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
-          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
-          [[ "$GITHUB_JOB" == "publish" || "$GITHUB_JOB" == "release" ]]
-          packages_dir=".scitex-sdk-release-dist-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
-          # Atomic exclusive creation: no residual files or existing symlink is reused.
-          mkdir -- "$GITHUB_WORKSPACE/$packages_dir"
-          printf '%s\n' "SDK_RELEASE_PACKAGES_DIR=$packages_dir" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: ${{ env.SDK_RELEASE_PACKAGES_DIR }}
-      - name: Verify the exact current distributions before delivery
-        env:
-          SDK_RELEASE_TAG: ${{ needs.build.outputs.version }}
-        run: |
-          set -euo pipefail
-          expected_dir=".scitex-sdk-release-dist-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
-          [[ "$SDK_RELEASE_PACKAGES_DIR" == "$expected_dir" ]]
-          folder="$GITHUB_WORKSPACE/$expected_dir"
-          [[ -d "$folder" && ! -L "$folder" ]]
-          [[ "$SDK_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([A-Za-z0-9.+-]*)$ ]]
-          version="${SDK_RELEASE_TAG#v}"
-          wheel_name="scitex_sdk-${version}-py3-none-any.whl"
-          sdist_name="scitex_sdk-${version}.tar.gz"
-          # Include hidden entries: stale attestations, directories and extra files refuse.
-          shopt -s nullglob dotglob
-          files=("$folder"/*)
-          [[ "${#files[@]}" -eq 2 ]]
-          for path in "${files[@]}"; do
-            [[ "$path" == "$folder/$wheel_name" || "$path" == "$folder/$sdist_name" ]]
-            [[ -f "$path" && ! -L "$path" ]]
-          done
-          printf 'Verified exact distributions: %s %s\n' "$wheel_name" "$sdist_name"
-      - name: Extract release notes from CHANGELOG.md
-        run: |
-          VERSION="${{ needs.build.outputs.version }}"
-          VERSION="${VERSION#v}"
-          awk -v v="$VERSION" '
-            index($0, "## [" v "]") == 1 {p=1; next}
-            p && /^## \[/ {exit}
-            p
-          ' CHANGELOG.md > release-notes.md || true
-          if [ ! -s release-notes.md ]; then
-            echo "Release v${VERSION}. See CHANGELOG.md for details." > release-notes.md
-          fi
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          version="${{ needs.build.outputs.version }}"
-          package_version="${version#v}"
-          gh release create "$version" \
-            --title "$version" \
-            --notes-file release-notes.md \
-            "$SDK_RELEASE_PACKAGES_DIR/scitex_sdk-${package_version}-py3-none-any.whl" \
-            "$SDK_RELEASE_PACKAGES_DIR/scitex_sdk-${package_version}.tar.gz"
+          test -n "$SUMS"
+          test -n "$COMMIT"
+          test "$(cd dist && sha256sum -- *)" = "$SUMS"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes/notes.md dist/*
