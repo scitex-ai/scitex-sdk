@@ -13,6 +13,12 @@ tags: [scitex-app-standalone]
 
 ## run_standalone()
 
+On a loopback bind the workspace opens as usual. For Docker, bind to
+`0.0.0.0` and enter the startup access code in the browser. The app,
+project list, and files require that login. The session lasts 12 hours
+or until the server stops. Keep the code private. Publish the Docker
+port on loopback for local use and use HTTPS for access over a network.
+
 ```python
 def run_standalone(
     app_module: str,
@@ -27,6 +33,17 @@ def run_standalone(
     extra_env: Optional[dict[str, str]] = None,
 ) -> None
 ```
+
+### Browser error pages
+
+Add `scitex_sdk.ui.middleware.BrowserErrorPageMiddleware` to Django's
+`MIDDLEWARE` after compression middleware so its response passes through
+compression afterward. It formats plain errors for browser navigation.
+Fetch calls, JSON, and existing HTML pages keep their original responses.
+
+Set `SCITEX_ERROR_PAGE_HEADER` to your app's header template and
+`SCITEX_ERROR_PAGE_HOME` to the app's home path. Without a header template,
+the page shows `SCITEX_ERROR_PAGE_TITLE` and a link back.
 
 ### Parameters
 

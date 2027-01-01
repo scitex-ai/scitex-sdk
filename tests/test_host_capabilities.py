@@ -236,7 +236,9 @@ def test_authorized_project_is_the_host_workspace(hosted):
     # Act
     result = project_access(request(), write=True)
     # Assert
-    assert result == ProjectAccess("owned", "Owned", storage.root.resolve(), True)
+    assert result == ProjectAccess(
+        "owned", "Owned", storage.root.resolve(), True, audience_known=False
+    )
 
 
 def test_project_path_accepts_a_confined_file(confined_project):
