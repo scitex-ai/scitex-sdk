@@ -11,7 +11,7 @@ All notable changes to `scitex-sdk`.
 - Standalone network binds require a startup access code. The project picker and local storage share one project root.
 - A shared Django error page gives browser visitors a message and a way back while preserving API responses.
 - Per-project endpoint clearance gives the Hub and apps one send decision. A missing rule denies the send.
-- Project file audience rules keep members-only files from invited guests and require an explicit guest grant.
+- Project file audience rules keep members-only files from invited guests and require an explicit guest grant. Published files under `.scitex` require a plain path grant below that directory.
 
 ## [0.5.43] - 2026-12-31
 

@@ -199,6 +199,10 @@ Register `grades.Place(path, grade, members_only=True)` for members and
 grant and a member-only match overrides it. Each wildcard matches within
 one path segment. A folder match covers its descendants.
 
+Inside `.scitex`, a guest grant must name a file or folder below `.scitex`
+without wildcards, for example `Place(".scitex/seri/published", "public",
+members_only=False)`. Guests cannot open `.git` files.
+
 Keep the audience when you move a file or publish its copy. Register the
 copy's project-relative path. When streaming an archive or serving a signed
 link, apply the check again as you open each file.

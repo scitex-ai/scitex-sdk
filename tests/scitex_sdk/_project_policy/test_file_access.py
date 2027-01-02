@@ -89,6 +89,64 @@ def test_project_file_audience_controls_access(
     assert result is expected
 
 
+_PUBLISHED_ARTICLE = ".scitex/seri/published/a.pdf"
+_PRIVATE_RUN = ".scitex/seri/runs/1/data/recognized.csv"
+
+
+@pytest.fixture
+def seri_project(tmp_path):
+    for relative in (
+        "published/a.pdf",
+        _PUBLISHED_ARTICLE,
+        _PRIVATE_RUN,
+        ".git/config",
+        ".scitex/seri/published/.scitex/a.pdf",
+    ):
+        file = tmp_path / relative
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(relative)
+    (tmp_path / "published/alias.pdf").symlink_to(tmp_path / _PUBLISHED_ARTICLE)
+    (tmp_path / ".scitex/seri/published/alias.pdf").symlink_to(tmp_path / _PRIVATE_RUN)
+    (tmp_path / "linked").symlink_to(
+        tmp_path / ".scitex/seri/published", target_is_directory=True
+    )
+    return host.ProjectAccess("p", "Project", tmp_path, is_guest=True)
+
+
+@pytest.mark.parametrize(
+    ("relative", "grant", "restriction", "expected"),
+    [
+        ("published/a.pdf", "published", None, True),
+        (_PUBLISHED_ARTICLE, ".scitex/seri/published", None, True),
+        (_PUBLISHED_ARTICLE, _PUBLISHED_ARTICLE, None, True),
+        (_PRIVATE_RUN, ".scitex/seri/published", None, False),
+        (_PUBLISHED_ARTICLE, "*", None, False),
+        (_PUBLISHED_ARTICLE, ".scitex", None, False),
+        (_PUBLISHED_ARTICLE, ".scitex/seri/*", None, False),
+        (_PUBLISHED_ARTICLE, ".scitex/seri/published/*.pdf", None, False),
+        (_PUBLISHED_ARTICLE, ".scitex/seri/published", ".scitex/seri/*/a.pdf", False),
+        (".git/config", ".git/config", None, False),
+        ("published/../" + _PUBLISHED_ARTICLE, ".scitex/seri/published", None, False),
+        ("published/alias.pdf", "published", None, False),
+        (".scitex/seri/published/alias.pdf", ".scitex/seri/published", None, False),
+        ("linked/a.pdf", "linked", None, False),
+        (".scitex/seri/published/.scitex/a.pdf", ".scitex/seri/published", None, False),
+    ],
+)
+def test_guest_needs_a_plain_grant_below_scitex(
+    seri_project, relative, grant, restriction, expected
+):
+    # Arrange
+    places = (grades.Place(grant, "public", members_only=False),) + tuple(
+        grades.Place(path, "public", members_only=True)
+        for path in filter(None, (restriction,))
+    )
+    # Act
+    result = host.may_open_project_file(seri_project, relative, places=places)
+    # Assert
+    assert result is expected
+
+
 def test_moving_member_file_to_an_unknown_path_keeps_guest_out(project_files):
     # Arrange
     access = host.ProjectAccess("p", "Project", project_files, is_guest=True)

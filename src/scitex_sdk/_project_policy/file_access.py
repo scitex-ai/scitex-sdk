@@ -28,10 +28,13 @@ def _valid_relative(relative: str) -> bool:
 def _guest_can_read(relative: str, places) -> bool:
     from ..grades import Place, _with_the_hosts
 
-    if {".git", ".scitex"}.intersection(
-        part.casefold() for part in relative.split("/")
-    ):
+    parts = relative.casefold().split("/")
+    if ".git" in parts:
         return False
+    scitex_depth = max(
+        (depth for depth, part in enumerate(parts, start=1) if part == ".scitex"),
+        default=0,
+    )
     try:
         known = _with_the_hosts(places)
     except Exception:  # noqa: BLE001 - a failed policy provider cannot grant access
@@ -39,11 +42,20 @@ def _guest_can_read(relative: str, places) -> bool:
     if known is None or any(not isinstance(place, Place) for place in known):
         return False
     matches = [
-        place.members_only
+        place
         for place in known
         if place.members_only is not None and place.matches_audience(relative)
     ]
-    return False in matches and True not in matches
+    if any(place.members_only is True for place in matches):
+        return False
+    if not scitex_depth:
+        return bool(matches)
+    # A matching plain rule must name a path below the innermost .scitex.
+    return any(
+        place.path.rstrip("/").count("/") >= scitex_depth
+        and not any(char in place.path for char in "*?[")
+        for place in matches
+    )
 
 
 @contextmanager
@@ -55,8 +67,9 @@ def open_project_file(
     Use this reader for responses, archives and tools to keep the path check
     and the served descriptor together. Pass a project-relative path decoded
     once by the router. Guests need an explicit guest-readable place. A
-    member-only declaration takes precedence. The host must preserve this
-    designation when moving a file or publishing a copy.
+    member-only declaration takes precedence. Guests cannot open .git, and
+    files inside .scitex require a matching plain path below that directory.
+    The host must preserve the audience when moving or publishing a copy.
 
     Missing and refused files both raise :class:`~scitex_sdk.host.ProjectNotFound`.
     """
