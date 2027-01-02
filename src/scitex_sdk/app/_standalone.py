@@ -12,14 +12,18 @@ Any app can use this to run locally with the same UX as scitex-hub:
 from __future__ import annotations
 
 import os
+import secrets
 import threading
 import webbrowser
 from pathlib import Path
-from typing import Optional
 
 import scitex_logging as slogging
 
-from scitex_sdk._web._address import host_port, url_host
+from scitex_sdk._web._address import host_port
+
+from ._standalone_hosts import _LOOPBACK, _allowed_hosts, hosts_to_allow
+
+__all__ = ["ScitexUiRequiredError", "hosts_to_allow", "run_standalone"]
 
 log = slogging.getLogger(__name__)
 
@@ -48,11 +52,12 @@ def run_standalone(
     host: str = "127.0.0.1",
     open_browser: bool = True,
     hot_reload: bool = False,
-    working_dir: Optional[str] = None,
+    working_dir: str | None = None,
     desktop: bool = False,
-    extra_installed_apps: Optional[list[str]] = None,
-    extra_staticfiles_dirs: Optional[list[str]] = None,
-    extra_env: Optional[dict[str, str]] = None,
+    extra_installed_apps: list[str] | None = None,
+    extra_staticfiles_dirs: list[str] | None = None,
+    extra_env: dict[str, str] | None = None,
+    project_root: str | Path | None = None,
 ) -> None:
     """Launch a standalone workspace with the full shell.
 
@@ -63,7 +68,8 @@ def run_standalone(
     port : int
         Server port (default: 8050).
     host : str
-        Host to bind (default: "127.0.0.1").
+        Host to bind (default: "127.0.0.1"). A non-loopback bind requires the
+        access code printed at startup before any app or file can be opened.
     open_browser : bool
         Whether to open browser automatically.
     hot_reload : bool
@@ -78,6 +84,8 @@ def run_standalone(
         Additional static file directories.
     extra_env : dict[str, str], optional
         Additional environment variables.
+    project_root : str or Path, optional
+        Directory containing local projects. Defaults to the working directory.
 
     Raises
     ------
@@ -102,11 +110,19 @@ def run_standalone(
         os.environ.update(extra_env)
 
     # Configure and start Django
-    _configure_django(app_module, extra_installed_apps, extra_staticfiles_dirs, host=host)
+    _configure_django(
+        app_module,
+        extra_installed_apps,
+        extra_staticfiles_dirs,
+        host=host,
+        project_root=project_root,
+    )
     _warn_about_uncompiled_languages(app_module, extra_installed_apps)
 
     try:
         import django
+        from django.conf import settings
+        from django.utils.autoreload import DJANGO_AUTORELOAD_ENV
     except ImportError as exc:
         raise ImportError(
             "run_standalone() needs django: pip install scitex-sdk[all]"
@@ -116,6 +132,12 @@ def run_standalone(
     _mount_standalone_assistant()
 
     url = f"http://{host_port(host, port)}/"
+
+    access_code = getattr(settings, "SCITEX_STANDALONE_ACCESS_TOKEN", "")
+    if access_code and os.environ.get(DJANGO_AUTORELOAD_ENV) != "true":
+        slogging.getPlainConsole(__name__).emit(
+            f"Standalone access code: {access_code}"
+        )
 
     if open_browser and not desktop:
         threading.Timer(1.5, webbrowser.open, args=[url]).start()
@@ -147,149 +169,6 @@ def run_standalone(
             return
 
     _run_server(host, port, hot_reload)
-
-
-# ── What a bind implies ───────────────────────────────────────────────────────
-# VERBATIM from scitex-scholar's _django/_server.py (PR #137, ad439af,
-# 2026-09-02), by scitex-hub's ruling as coordinator: scholar and figrecipe
-# carry the same block until this one is released, then replace theirs with an
-# import. Keep it byte-for-byte with theirs; fix bugs here first, then sync.
-
-_LOOPBACK = ("127.0.0.1", "localhost")
-_BIND_ALL = "0.0.0.0"
-
-
-def _interface_ipv4_addresses() -> list[str]:
-    """Every IPv4 address assigned to a network interface on this machine.
-
-    Read from the INTERFACES (SIOCGIFADDR per `socket.if_nameindex()` entry),
-    not from name resolution. `getaddrinfo(gethostname())` was the first
-    attempt and it FAILED THE LIVE CHECK while passing the unit test: inside a
-    container the hostname resolves to an address that is not the LAN
-    interface, so `--host 0.0.0.0` still answered 400 to the real address.
-    The unit test had only asserted the hostname was present -- it could not
-    fail for the case that mattered. Interfaces cannot lie about which
-    addresses they hold. Linux/macOS ioctl; returns [] where unavailable.
-    """
-    import socket
-
-    try:
-        import fcntl
-        import struct
-    except ImportError:  # not a POSIX platform
-        return []
-
-    _SIOCGIFADDR = 0x8915
-    found: list[str] = []
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        for _, name in socket.if_nameindex():
-            try:
-                packed = fcntl.ioctl(
-                    s.fileno(),
-                    _SIOCGIFADDR,
-                    struct.pack("256s", name[:15].encode()),
-                )
-            except OSError:
-                continue  # interface with no IPv4 address
-            addr = socket.inet_ntoa(packed[20:24])
-            if not addr.startswith("127.") and addr not in found:
-                found.append(addr)
-    return found
-
-
-def _local_addresses() -> list[str]:
-    """This machine's hostname plus every IPv4 address its interfaces hold.
-
-    Used only for the 0.0.0.0 bind. Loopback is excluded because settings.py
-    already lists it.
-    """
-    import socket
-
-    found: list[str] = []
-    hostname = socket.gethostname()
-    if hostname:
-        found.append(hostname)
-    found.extend(a for a in _interface_ipv4_addresses() if a not in found)
-    return found
-
-
-def hosts_to_allow(host: str) -> list[str]:
-    """What a given ``--host`` bind implies for ALLOWED_HOSTS. Pure function.
-
-    PUBLIC API, exported as ``scitex_sdk.app.hosts_to_allow``. It became public
-    because it was about to be depended on privately: scitex-scholar and
-    figrecipe each carried a verbatim copy of this function, and on the 0.10.1
-    release both were replacing their copy with
-    ``from scitex_sdk.app._standalone import _hosts_to_allow`` — three repositories
-    committing to an underscore path, which is a promise nobody made. Deciding
-    the public name before the dependency exists is cheaper than deprecating an
-    accidental one afterwards.
-
-    That private alias is GONE as of 2026-09-04. It existed only for the
-    migration window and was removed once both consumers had swapped, measured
-    against their refs rather than their working trees. Import the public name.
-
-    Binding to an address IS the statement that you intend to be reached on
-    it, so contribute it rather than making the caller set an env var to
-    permit what they already asked for:
-
-        127.0.0.1 / localhost   -> []            settings.py lists loopback
-        0.0.0.0                 -> hostname + this machine's interface addresses
-        anything else           -> [host]
-
-    The 0.0.0.0 rule is what makes DEBUG=False the safe default WITHOUT
-    reintroducing the bug #126 fixed: a bind-all server receives requests whose
-    Host header is the real interface address, and "0.0.0.0" in ALLOWED_HOSTS
-    never matches that. Measured 2026-09-02 on the published 1.9.0 wheel:
-    `--host 0.0.0.0` with DJANGO_DEBUG=false answered 400 to every real
-    address while loopback answered 200.
-    """
-    if host in _LOOPBACK:
-        return []
-    if host == _BIND_ALL:
-        return _local_addresses()
-    return [host]
-
-
-
-def _allowed_hosts(host: str, extra_hosts: str = "") -> list[str]:
-    """ALLOWED_HOSTS for a server bound to `host`.
-
-    BINDING TO AN ADDRESS IS THE STATEMENT THAT YOU INTEND TO BE REACHED ON IT,
-    so the bound host is always allowed. Without this, `serve --host <addr>`
-    starts cleanly, prints "serving at http://<addr>:<port>", and then answers
-    400 Bad Request to every caller — the banner says the opposite of the truth,
-    so the first place anyone looks is the network.
-
-    Reported by scitex-scholar 2026-08-23 after hitting it exposing scholar on
-    the tailnet; measured identically in scitex-writer, figrecipe and
-    scitex-storage, and here.
-
-    `extra_hosts` is a comma-separated string contributing additional names, for
-    the proxy/tunnel case where the reachable name is not the bound address. The
-    caller reads `SCITEX_ALLOWED_HOSTS` and passes it in: keeping the env read
-    OUT of this function makes it pure, so its tests need no fixture that
-    reaches into process state. PA-306 forbids mocks, and the first draft of
-    these tests used `monkeypatch` precisely because the function was impure —
-    the rule was pointing at the design, not at the test.
-
-    Deliberately NOT widened to `["*"]` under DEBUG. That is what the leaves are
-    doing, and it is defensible there, but these apps ship no authentication —
-    `"*"` plus no auth makes every reachable address an unauthenticated reader,
-    and DJANGO_DEBUG defaults to "true". Allowing exactly what was asked for
-    fixes the silent 400 without widening anything.
-    """
-    hosts = ["127.0.0.1", "localhost", "0.0.0.0"]
-    # What the bind IMPLIES, not the bind string: "0.0.0.0" was already in the
-    # base list, so `--host 0.0.0.0` used to contribute nothing, and a request
-    # carrying the real interface address in its Host header was refused with
-    # 400 (measured 2026-09-02 by scholar on 1.9.0 and by figrecipe on 0.34.6).
-    for contributed in map(url_host, hosts_to_allow(host)):
-        if contributed not in hosts:
-            hosts.append(contributed)
-    hosts.extend(h.strip() for h in extra_hosts.split(",") if h.strip())
-    return hosts
-
 
 
 # ── Internationalisation ─────────────────────────────────────────────────────
@@ -351,11 +230,7 @@ def _languages_missing_catalogs(codes: list[str], app_modules: list[str]) -> lis
             if spec is None or not spec.origin:
                 continue
             mo = (
-                Path(spec.origin).parent
-                / "locale"
-                / code
-                / "LC_MESSAGES"
-                / "django.mo"
+                Path(spec.origin).parent / "locale" / code / "LC_MESSAGES" / "django.mo"
             )
             if mo.is_file():
                 found = True
@@ -377,7 +252,7 @@ def _language_settings(spec: str) -> dict:
 
 
 def _warn_about_uncompiled_languages(
-    app_module: str, extra_installed_apps: Optional[list[str]] = None
+    app_module: str, extra_installed_apps: list[str] | None = None
 ) -> None:
     """Say so when a declared language has no compiled catalog.
 
@@ -404,21 +279,39 @@ def _warn_about_uncompiled_languages(
         f"ship the .mo inside the distribution."
     )
 
+
 def _configure_django(
     app_module: str,
-    extra_installed_apps: Optional[list[str]] = None,
-    extra_staticfiles_dirs: Optional[list[str]] = None,
+    extra_installed_apps: list[str] | None = None,
+    extra_staticfiles_dirs: list[str] | None = None,
     host: str = "127.0.0.1",
+    project_root: str | Path | None = None,
 ) -> None:
     """Configure Django settings for standalone mode."""
     try:
         import django.conf
+        from django.utils.autoreload import DJANGO_AUTORELOAD_ENV
     except ImportError as exc:
         raise ImportError(
             "run_standalone() needs django: pip install scitex-sdk[all]"
         ) from exc
 
-    if django.conf.settings.configured:
+    access_code = _network_access_code(
+        host, reload_child=os.environ.get(DJANGO_AUTORELOAD_ENV) == "true"
+    )
+    settings = django.conf.settings
+    if settings.configured:
+        if access_code:
+            if getattr(settings, "SCITEX_APP_MODE", "standalone") != "standalone":
+                raise ValueError(
+                    "Use standalone settings for a network-bound launcher."
+                )
+            settings.DEBUG = False
+            settings.SCITEX_STANDALONE_ACCESS_TOKEN = access_code
+            settings.MIDDLEWARE = [
+                _ACCESS_MIDDLEWARE,
+                *(item for item in settings.MIDDLEWARE if item != _ACCESS_MIDDLEWARE),
+            ]
         return
 
     installed_apps = [
@@ -456,34 +349,29 @@ def _configure_django(
     if extra_staticfiles_dirs:
         staticfiles_dirs.extend(extra_staticfiles_dirs)
 
-    # ── Project context ──────────────────────────────────────────────────────
-    # A project-scoped app launched here has no host to ask, so without a
-    # registered provider its picker can never appear: every page resolves to
-    # `unavailable`. scitex-ui documents LocalProjectProvider as the standalone
-    # answer, so register it under the host's own setting and let resolution run
-    # through the SAME code path a hosted app uses.
-    #
-    # INERT FOR A USER-SCOPED APP. The picker is gated on the app's declared
-    # scope (`_app_scope`), so a provider nothing consults cannot conjure a
-    # selector — and nothing is auto-selected either way, because the provider
-    # reports no last-visited project until a user or a command stores one.
     from .project_context import STANDALONE_PROVIDER_PATH
 
-    project_settings = (
-        {"SCITEX_PROJECT_PROVIDER": STANDALONE_PROVIDER_PATH}
-        if scitex_ui_present
-        else {}
-    )
+    project_settings = {}
+    if scitex_ui_present:
+        root = project_root
+        if root is None:
+            root = os.environ.get("SCITEX_WORKING_DIR") or Path.cwd()
+        project_settings = {
+            "SCITEX_LOCAL_PROJECT_ROOT": Path(root).resolve(),
+            "SCITEX_PROJECT_PROVIDER": STANDALONE_PROVIDER_PATH,
+            "SCITEX_PROJECT_STORAGE": "scitex_sdk.local.LocalProjectStorage",
+            "SCITEX_PROJECT_PROVIDER_URL": "scitex_standalone_projects",
+        }
 
-    django.conf.settings.configure(
-        SECRET_KEY=os.environ.get("DJANGO_SECRET_KEY", "scitex-standalone-dev-key"),
-        DEBUG=os.environ.get("DJANGO_DEBUG", "true").lower() == "true",
+    settings.configure(
+        SECRET_KEY=os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(32),
+        DEBUG=not access_code
+        and os.environ.get("DJANGO_DEBUG", "true").lower() == "true",
         SCITEX_APP_MODE="standalone",
-        ALLOWED_HOSTS=_allowed_hosts(
-            host, os.environ.get("SCITEX_ALLOWED_HOSTS", "")
-        ),
+        ALLOWED_HOSTS=_allowed_hosts(host, os.environ.get("SCITEX_ALLOWED_HOSTS", "")),
         INSTALLED_APPS=installed_apps,
         MIDDLEWARE=[
+            *([_ACCESS_MIDDLEWARE] if access_code else []),
             "django.middleware.security.SecurityMiddleware",
             # BEFORE CommonMiddleware, per Django's own ordering requirement.
             # Without this nothing activates a language and every catalog is
@@ -516,14 +404,33 @@ def _configure_django(
         DATABASES={},
         STATIC_URL="/static/",
         STATICFILES_DIRS=staticfiles_dirs,
+        SCITEX_STANDALONE_ACCESS_TOKEN=access_code,
         **project_settings,
     )
 
 
+_ACCESS_MIDDLEWARE = "scitex_sdk.app._standalone_access.StandaloneAccessMiddleware"
+
+
+def _network_access_code(host: str, *, reload_child: bool) -> str:
+    """Only loopback binds omit login. A reload keeps its parent's code."""
+    if host in (*_LOOPBACK, "::1", "[::1]"):
+        return ""
+    name = "SCITEX_STANDALONE_ACCESS_TOKEN"
+    if reload_child and os.environ.get(name):
+        return os.environ[name]
+    code = secrets.token_urlsafe(32)
+    os.environ[name] = code
+    return code
+
+
 def _mount_standalone_assistant() -> None:
     """Mount the SDK routes for standalone apps with their own URL configuration."""
-    from django.conf import settings
-    from django.urls import clear_url_caches
+    try:
+        from django.conf import settings
+        from django.urls import clear_url_caches
+    except ImportError as exc:
+        raise ImportError("Standalone routes require scitex-sdk[gui]") from exc
 
     if getattr(settings, "SCITEX_APP_MODE", "standalone") != "standalone":
         return
@@ -534,7 +441,7 @@ def _mount_standalone_assistant() -> None:
         clear_url_caches()
 
 
-def _resolve_module_static(module_path: str) -> Optional[str]:
+def _resolve_module_static(module_path: str) -> str | None:
     """Find the static/ dir inside a module."""
     try:
         import importlib
@@ -552,6 +459,7 @@ def _resolve_module_static(module_path: str) -> Optional[str]:
 def _run_server(host: str, port: int, hot_reload: bool) -> None:
     """Start Django development server."""
     try:
+        from django.conf import settings
         from django.core.management import call_command
     except ImportError as exc:
         raise ImportError(
@@ -561,7 +469,12 @@ def _run_server(host: str, port: int, hot_reload: bool) -> None:
     noreload = [] if hot_reload else ["--noreload"]
     # This launcher is a development server, including when DEBUG is false.
     # Use Django's explicit staticfiles option rather than forcing debug mode.
-    call_command("runserver", host_port(host, port), "--insecure", *noreload)
+    static_option = (
+        "--nostatic"
+        if getattr(settings, "SCITEX_STANDALONE_ACCESS_TOKEN", "")
+        else "--insecure"
+    )
+    call_command("runserver", host_port(host, port), static_option, *noreload)
 
 
 # EOF

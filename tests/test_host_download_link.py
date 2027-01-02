@@ -1,10 +1,12 @@
 """The download-link host capability: checked paths, host-signed links."""
 
 import os
+from dataclasses import replace
 
 import pytest
 from django.test import RequestFactory, override_settings
 
+from scitex_sdk.grades import Place
 from scitex_sdk.host import (
     AccessError,
     CapabilityUnavailable,
@@ -79,6 +81,32 @@ def test_several_files_are_one_named_archive(request_, project):
     assert links.asked == [
         ("owner/p", ("paper/manuscript.pdf", "paper/claims.json"), "paper.zip")
     ]
+
+
+@pytest.mark.parametrize(
+    ("paths", "filename"),
+    [
+        ("paper/claims.json", None),
+        (["paper/manuscript.pdf", "paper/claims.json"], "paper.zip"),
+    ],
+)
+def test_guest_cannot_get_link_to_member_file(request_, project, paths, filename):
+    # Arrange
+    guest = replace(project, is_guest=True)
+    links = Links()
+    places = (
+        Place("paper/manuscript.pdf", "internal", members_only=False),
+        Place("paper/claims.json", "internal", members_only=True),
+    )
+    # Act
+    with override_settings(SCITEX_DOWNLOAD_LINKS=links):
+        error = _raised(
+            lambda: download_link(
+                request_, guest, paths, filename=filename, places=places
+            )
+        )
+    # Assert
+    assert (error.status, links.asked) == (404, [])
 
 
 @pytest.mark.parametrize(

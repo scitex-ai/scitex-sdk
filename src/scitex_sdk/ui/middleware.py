@@ -40,7 +40,10 @@ from asgiref.sync import (
 )
 from django.templatetags.static import static
 
+from ._browser_error_page import BrowserErrorPageMiddleware
 from .context_processors import element_inspector_enabled
+
+__all__ = ["BrowserErrorPageMiddleware", "ElementInspectorMiddleware"]
 
 
 class ElementInspectorMiddleware:

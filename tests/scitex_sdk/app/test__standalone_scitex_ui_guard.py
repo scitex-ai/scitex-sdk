@@ -122,6 +122,8 @@ def real_standalone_configuration(tmp_path):
     program = r'''
 import json
 import sys
+from pathlib import Path
+from types import ModuleType
 
 def refuse_database(frame, event, _argument):
     path = frame.f_code.co_filename.replace("\\", "/")
@@ -142,11 +144,12 @@ if host:
     )
 
 from scitex_sdk.app._standalone import _configure_django, _run_server
-_configure_django("django.contrib.contenttypes")
+project_root = Path.cwd() / "research"
+_configure_django("django.contrib.contenttypes", project_root=project_root)
 observed = {
     "mode": getattr(settings, "SCITEX_APP_MODE", None),
     "debug": settings.DEBUG,
-    "databases": settings.DATABASES,
+    "databases": dict(settings.DATABASES),
     "provider": getattr(settings, "SCITEX_PROJECT_PROVIDER", None),
     "middleware": settings.MIDDLEWARE,
     "allowed_hosts": settings.ALLOWED_HOSTS,
@@ -156,6 +159,27 @@ observed = {
 if not host:
     import django
     django.setup()
+
+    from django.test import Client, RequestFactory
+    from django.urls import reverse
+    from scitex_sdk.host import project_access
+
+    leaf_urls = ModuleType("standalone_demo_urls")
+    leaf_urls.urlpatterns = []
+    sys.modules[leaf_urls.__name__] = leaf_urls
+    settings.SCITEX_STANDALONE_APP_URLCONF = leaf_urls.__name__
+    (project_root / "assay").mkdir(parents=True)
+    (Path.cwd() / "outside").mkdir()
+    url = reverse(settings.SCITEX_PROJECT_PROVIDER_URL)
+    client = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+    observed["projects"] = client.get(url).json()["projects"]
+    csrf = client.cookies[settings.CSRF_COOKIE_NAME].value
+    response = client.post(
+        url, {"id": "assay"}, content_type="application/json", HTTP_X_CSRFTOKEN=csrf
+    )
+    observed["selection"] = response.json()
+    request = RequestFactory().get("/")
+    observed["authorized_root"] = project_access(request, write=True).root.name
 
     class ObservedBeforeBind(RuntimeError):
         pass
@@ -279,3 +303,30 @@ def test_configured_host_is_not_reconfigured(real_standalone_configuration, key,
     retained = configured[key]
     # Assert
     assert retained == expected
+
+
+def test_standalone_picker_lists_projects_from_configured_root(real_standalone_configuration):
+    # Arrange
+    configured = real_standalone_configuration["standalone"]
+    # Act
+    projects = configured["projects"]
+    # Assert
+    assert projects == [{"id": "assay", "name": "assay"}]
+
+
+def test_standalone_picker_accepts_selection(real_standalone_configuration):
+    # Arrange
+    configured = real_standalone_configuration["standalone"]
+    # Act
+    selection = configured["selection"]
+    # Assert
+    assert selection == {"current": "assay"}
+
+
+def test_standalone_selected_project_authorizes_storage(real_standalone_configuration):
+    # Arrange
+    configured = real_standalone_configuration["standalone"]
+    # Act
+    authorized_root = configured["authorized_root"]
+    # Assert
+    assert authorized_root == "assay"

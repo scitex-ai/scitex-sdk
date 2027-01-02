@@ -47,13 +47,20 @@ Deduplication lasts for one outer Django template render, never a request
 or later document.
 
 
-An explicitly configured `SCITEX_APP_MODE="standalone"` shows the picker and
-provider metadata without a session login, using the registered local provider.
-Hosted anonymous requests still render neither. These controls only expose the
-configured provider; its listing, selection and storage authorization remain in
-force. Standalone endpoints serving this widget should use
-`scoped_project_listing_view`, which retains legacy providers while advertising
-supported tagged scope.
+## Standalone projects
+
+Pass the parent directory of the local projects as `project_root` to
+`run_standalone`. It defaults to the launcher working directory. The SDK
+configures the project picker and storage from that one root, and serves
+the picker list and selection endpoint. Project folders are direct
+non-hidden children of the root. The picker remembers a selection and
+`scitex_sdk.host.project_access(request)` authorizes access to that folder.
+
+The launcher configures these defaults when it sets up Django. An
+application with its own Django settings configures its own providers and
+can serve its picker with `scoped_project_listing_view`. Standalone is single-user. Its project picker works without a login.
+Hosted apps use the project and storage capabilities supplied by their host.
+
 
 ## Who is asking
 

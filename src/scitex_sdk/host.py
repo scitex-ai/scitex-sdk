@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 from uuid import UUID
+
+from ._project_policy.file_access import may_open_project_file, open_project_file
 
 
 class AccessError(Exception):
@@ -86,8 +87,9 @@ class ProjectAccess:
 
     ``can_write`` alone decides about writing. ``role`` (one of
     :data:`PROJECT_ROLES`) and ``is_guest`` (an account that was only invited
-    to shared projects) are for what an app shows. A role the SDK does not know
-    is ``"view"``.
+    to shared projects) describe the authorized audience. A role the SDK does
+    not know is ``"view"``. A hosted provider that cannot identify the audience
+    sets ``audience_known=False`` so file reads can fail closed.
     """
 
     id: str
@@ -96,6 +98,7 @@ class ProjectAccess:
     can_write: bool = False
     role: str = "view"
     is_guest: bool = False
+    audience_known: bool = field(default=True, repr=False)
 
     def __post_init__(self) -> None:
         if self.role not in PROJECT_ROLES:
@@ -175,7 +178,7 @@ def person_word(user) -> str:
 
 
 def project_access(
-    request, *, write: bool = False, remember: bool = True
+    request, *, write: bool = False, remember: bool = True, project_id: str | None = None
 ) -> ProjectAccess:
     """Authorize a workspace; resource reads may leave navigation unchanged.
 
@@ -196,7 +199,9 @@ def project_access(
         # The host alone authenticates credentials. Bind its identity to this
         # request so project, storage and store providers authorize the same user.
         request.user = user
-    resolution = project_context.resolve_active_project(request, remember=remember)
+    resolution = project_context.resolve_active_project(
+        request, explicit=project_id, remember=remember
+    )
     if resolution.state == project_context.STATE_UNAVAILABLE:
         raise CapabilityUnavailable("Project provider is unavailable")
     if not resolution.ok:
@@ -232,12 +237,15 @@ def project_access(
     # Optional in a host: one from before these methods says nothing, so the
     # fields keep their defaults. A method that fails is not taken for a "no",
     # or a guest would be shown what is meant for members.
-    shown = {}
+    shown = {"audience_known": mode == "standalone"}
     try:
         if hasattr(storage, "project_role"):
             shown["role"] = storage.project_role(project.id, request)
         if hasattr(storage, "is_guest"):
-            shown["is_guest"] = bool(storage.is_guest(request))
+            guest = storage.is_guest(request)
+            if type(guest) is bool:
+                shown["is_guest"] = guest
+                shown["audience_known"] = True
     except Exception as exc:
         raise CapabilityUnavailable("Project role is unavailable") from exc
     return ProjectAccess(
@@ -380,6 +388,7 @@ def download_link(
     paths: str | Sequence[str],
     *,
     filename: str | None = None,
+    places=(),
 ) -> DownloadLink:
     """A short-lived link to files of an AUTHORIZED project, from the host.
 
@@ -388,6 +397,8 @@ def download_link(
     those files under their project-relative names. Every path must be a
     regular file inside the project reached without a link; anything else is
     an :class:`AccessError` 403 before the host is asked.
+    Guest reads also require a guest-readable place. ``places`` supplements
+    the host's registered places for this check.
 
     The host's provider (setting ``SCITEX_DOWNLOAD_LINKS``) answers
     ``download_link(project_id, paths, request, filename=...)`` with a
@@ -402,6 +413,11 @@ def download_link(
     members = [paths] if not archive else list(paths)
     if not members:
         raise AccessError("At least one file is required", 403)
+    check_audience = project.is_guest is not False or project.audience_known is not True
+    if check_audience and any(
+        not may_open_project_file(project, member, places=places) for member in members
+    ):
+        raise ProjectNotFound()
     clean = tuple(_checked_member(project, member) for member in members)
     if archive:
         if (
@@ -435,10 +451,10 @@ def download_link(
 
 
 __all__ = [
+    "PROJECT_ROLES",
     "AccessError",
     "CapabilityUnavailable",
     "DownloadLink",
-    "PROJECT_ROLES",
     "ProjectAccess",
     "ProjectNotFound",
     "StorageBudget",
@@ -447,6 +463,8 @@ __all__ = [
     "authenticated_user",
     "download_link",
     "is_hosted",
+    "may_open_project_file",
+    "open_project_file",
     "person_word",
     "project_access",
     "require_storage_write",
