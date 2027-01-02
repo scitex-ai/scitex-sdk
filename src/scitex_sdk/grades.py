@@ -83,6 +83,7 @@ from ._project_policy.levels import (
     unmarked,
     use_levels,
 )
+from ._project_policy.paths import Place, Rule, _key, _normal
 from ._project_policy.records import (
     RECORD_FIELD,
     SOURCE_RECORD,
@@ -93,11 +94,7 @@ from ._project_policy.records import (
 from ._project_policy.rules import (
     GRADES_FILE,
     GradesFileError,
-    Place,
-    Rule,
     _is_graded,
-    _key,
-    _normal,
     parse,
     render,
     rules_of,
