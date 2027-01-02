@@ -1,6 +1,8 @@
 """Source-proven metadata production never executes the declaring package."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +15,27 @@ from scitex_sdk.app.api_build import (
     write_inert_api_metadata,
 )
 from scitex_sdk.app.api_mount import parse_inert_descriptor
+
+
+def test_api_build_imports_without_site_packages():
+    # Arrange
+    source = Path(__file__).resolve().parents[3] / "src"
+    code = """import sys
+sys.path.insert(0, sys.argv[1])
+import scitex_sdk.app.api_build
+"""
+
+    # Act
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", code, str(source)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+    # Assert
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.fixture
@@ -271,8 +294,6 @@ class CustomBuildHook(BuildHookInterface):
 
 
 def test_distributions_include_vendored_ui_licenses(tmp_path):
-    import subprocess
-    import sys
     import tarfile
     import zipfile
 

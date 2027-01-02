@@ -31,7 +31,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from ..grades import Place
+from .._project_policy.paths import Place
 from ..made import Made
 from .api_plugin import (
     ApiError,

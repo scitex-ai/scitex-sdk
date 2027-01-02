@@ -60,21 +60,49 @@ the host's part.
 
 from __future__ import annotations
 
-import fnmatch
-import json
-import logging
 import os
-import re
-import unicodedata
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from functools import cached_property, lru_cache
 from pathlib import Path, PurePosixPath
-from types import MappingProxyType
 
+import scitex_logging as slogging
+
+from ._project_policy import levels as _level_policy
+from ._project_policy.levels import (
+    SCALE,
+    Level,
+    LevelsError,
+    _of_material,
+    highest,
+    level_at,
+    level_name,
+    levels,
+    lowest,
+    may_receive,
+    rank,
+    unmarked,
+    use_levels,
+)
+from ._project_policy.paths import Place, Rule, _key, _normal
+from ._project_policy.records import (
+    RECORD_FIELD,
+    SOURCE_RECORD,
+    grade_in_record,
+    stated_grade,
+    strictest,
+)
+from ._project_policy.rules import (
+    GRADES_FILE,
+    GradesFileError,
+    _is_graded,
+    parse,
+    render,
+    rules_of,
+    with_rule,
+)
 from .file_versions import update_below
 
-logger = logging.getLogger(__name__)
+logger = slogging.getLogger(__name__)
 
 __all__ = [
     "GRADES_FILE",
@@ -113,326 +141,26 @@ __all__ = [
     "with_rule",
 ]
 
-GRADES_FILE = ".scitex/grades.yaml"
-#: The record an app keeps beside a material, and its field for the grade.
-SOURCE_RECORD = "source.json"
-RECORD_FIELD = "confidentiality"
-#: Most entries looked at for one answer, over all folders it reaches (more: closed).
-MAX_RECORD_ENTRIES = 20_000
-
-
-#: The steps there are; the first may go to anyone. An AI may read up to its own step.
-SCALE = range(1, 9)
-
-
-#: An id is a value of a host's API as well (rule API-F001, ``app.api_rules``).
-_LEVEL_ID = re.compile(r"[a-z0-9]+(_[a-z0-9]+)*")
-
-
-class LevelsError(ValueError):
-    """The host's definition of its levels is not usable."""
-
-
-@dataclass(frozen=True)
-class Level:
-    """One step of the scale: its id, its number, and its name for people per language."""
-
-    id: str
-    level: int
-    names: Mapping[str, str]
-
-    def name(self, language: str | None = None) -> str:
-        """The name in *language* (``ja-JP`` finds ``ja``), else English, else the first."""
-        wanted = (language or "").lower().replace("_", "-").split("-")[0]
-        return self.names.get(wanted) or self.names.get("en") or next(iter(self.names.values()))
-
-
-@dataclass(frozen=True)
-class _Scale:
-    """The levels in force, lowest to highest. Replaced as a whole, never changed."""
-
-    levels: tuple[Level, ...]
-    unmarked: str
-
-    @cached_property
-    def ids(self) -> tuple[str, ...]:
-        return tuple(level.id for level in self.levels)
-
-
-_THREE = _Scale(
-    (
-        Level("public", 1, {"en": "public", "ja": "公開"}),
-        Level("internal", 4, {"en": "internal", "ja": "内部のみ"}),
-        Level("confidential", 8, {"en": "confidential", "ja": "機密"}),
-    ),
-    "internal",
+_ENDPOINT_EXPORTS = (
+    "EndpointClearance",
+    "endpoint_clearances",
+    "endpoint_may_receive",
+    "endpoint_may_receive_path",
+    "set_endpoint_clearance",
 )
-_scale = _THREE
-
-
-def _scale_from(definition, unmarked: str | None) -> _Scale:
-    if isinstance(definition, (str, bytes, Mapping)) or not isinstance(definition, Iterable):
-        raise LevelsError("levels: expected a list, lowest to highest, of {id, level, names}")
-    found = []
-    for number, raw in enumerate(definition, start=1):
-        if not isinstance(raw, Mapping) or set(raw) != {"id", "level", "names"}:
-            raise LevelsError(f"level {number}: needs exactly 'id', 'level' and 'names'")
-        level, step, names = raw["id"], raw["level"], raw["names"]
-        if not isinstance(level, str) or not _LEVEL_ID.fullmatch(level):
-            raise LevelsError(
-                f"level {number}: id {level!r} is not lower-case letters and digits, joined by single _"
-            )
-        if level.replace("_", "").isdigit():
-            raise LevelsError(f"level {number}: id {level!r} would be taken for a step; it needs a letter")
-        if type(step) is not int or step not in SCALE:
-            raise LevelsError(f"level {number} ({level}): {step!r} is not a step from {SCALE[0]} to {SCALE[-1]}")
-        if found and step <= found[-1].level:
-            raise LevelsError(f"level {number} ({level}): {step} does not come after {found[-1].level}")
-        if (
-            not isinstance(names, Mapping)
-            or not names
-            or not all(isinstance(x, str) and x.strip() for pair in names.items() for x in pair)
-        ):
-            raise LevelsError(f"level {number} ({level}): needs a name for at least one language")
-        found.append(Level(level, step, MappingProxyType({k.lower(): v for k, v in names.items()})))
-    ids = [level.id for level in found]
-    if len(ids) < 2:
-        raise LevelsError("levels: at least two are needed")
-    if len(set(ids)) != len(ids):
-        raise LevelsError(f"levels: an id occurs twice in {', '.join(ids)}")
-    if found[0].level != SCALE[0]:
-        raise LevelsError(f"levels: step {SCALE[0]}, which may go to anyone, needs a name")
-    unmarked = ids[1] if unmarked is None else unmarked
-    if unmarked not in ids:
-        raise LevelsError(f"unmarked level {unmarked!r} is not one of {', '.join(ids)}")
-    if unmarked == ids[0]:
-        raise LevelsError(f"unmarked material cannot be {unmarked!r}: any AI may receive the lowest level")
-    return _Scale(tuple(found), unmarked)
-
-
-def use_levels(definition=None, *, unmarked: str | None = None) -> tuple[Level, ...]:
-    """Set the levels of this process, for a host at start-up; the levels now in force.
-
-    *definition* names the steps of :data:`SCALE` the host uses, lowest to
-    highest, as a JSON setting may hold them. Step 1 has to be there; others may
-    be left out, and be named later without moving the rest::
-
-        [{"id": "open", "level": 1, "names": {"en": "Open", "ja": "公開"}},
-         {"id": "staff", "level": 5, "names": {"en": "Staff only", "ja": "職員まで"}}]
-
-    *unmarked* is the level of a material nobody graded: the second when left
-    out, and never the lowest. ``None`` for *definition*: the three of old.
-    Every process of a host has to make the same call.
-
-    An id is lower-case letters and digits, joined by single ``_``, with at least
-    one letter: APIs carry it as a value, and a threshold may also be a number.
-    Keep an id once it is in use, and change only its names: a project's grades
-    file with an id the host no longer has closes the whole project, and a record
-    with one counts as the highest.
-
-    Raises:
-        LevelsError: the definition is not usable. Nothing has changed then, and
-            a host should not start: the levels in force are not the ones it wants.
-    """
-    global _scale
-    if definition is None:
-        if unmarked is not None:
-            raise LevelsError("an unmarked level needs the levels it belongs to")
-        _scale = _THREE
-    else:
-        _scale = _scale_from(definition, unmarked)
-    return _scale.levels
-
-
-def levels() -> tuple[Level, ...]:
-    """The levels in force, lowest to highest."""
-    return _scale.levels
-
-
-def lowest() -> str:
-    """The level any AI may receive, and the clearance of one without a stated clearance."""
-    return _scale.ids[0]
-
-
-def unmarked() -> str:
-    """The level of a material nobody graded."""
-    return _scale.unmarked
-
-
-def highest() -> str:
-    """The level of whatever cannot be read or is not known."""
-    return _scale.ids[-1]
-
-
-def level_at(step: int) -> str:
-    """The id of the highest level of this host that is not above *step*.
-
-    For a threshold that travels between hosts as a number, for example in an
-    agent's definition: 5 is ``internal`` where the host names 1, 4 and 8.
-    Never more than the number allows.
-    """
-    if type(step) is not int or step not in SCALE:
-        raise ValueError(f"{step!r} is not a step from {SCALE[0]} to {SCALE[-1]}")
-    return [level.id for level in _scale.levels if level.level <= step][-1]
-
-
-def level_name(grade: str, language: str | None = None) -> str:
-    """The name of a level for people; the id itself when the host does not know it."""
-    return next((level.name(language) for level in _scale.levels if level.id == grade), grade)
-
-
-#: Read at each use (``grades.GRADES``). ``from ... import GRADES`` keeps the levels of
-#: that moment, so a host with its own levels calls the functions instead.
-_OLD_NAMES = {
-    "GRADES": lambda: _scale.ids,
-    "DEFAULT_GRADE": unmarked,
-    "FAIL_CLOSED_GRADE": highest,
-}
+__all__.extend(_ENDPOINT_EXPORTS)
 
 
 def __getattr__(name: str):
-    if name in _OLD_NAMES:
-        return _OLD_NAMES[name]()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    if name in _ENDPOINT_EXPORTS:
+        from .app import _endpoint_clearance
+
+        return getattr(_endpoint_clearance, name)
+    return _level_policy.__getattr__(name)
 
 
-def rank(grade: str) -> int:
-    """The grade's step on :data:`SCALE`; ValueError for one the host does not know."""
-    for level in _scale.levels:
-        if level.id == grade:
-            return level.level
-    raise ValueError(f"unknown grade {grade!r}; one of {', '.join(_scale.ids)}")
-
-
-def _of_material(grade: str) -> str:
-    """*grade*, or the highest when the host does not know it."""
-    return grade if grade in _scale.ids else highest()
-
-
-def may_receive(clearance: str, grade: str) -> bool:
-    """True when a destination cleared for *clearance* may receive *grade*.
-
-    A level the host does not know opens nothing: as a clearance it is the
-    lowest, on a material the highest.
-    """
-    cleared = clearance if clearance in _scale.ids else lowest()
-    return rank(_of_material(grade)) <= rank(cleared)
-
-
-class GradesFileError(ValueError):
-    """The project's grades file does not validate."""
-
-
-@dataclass(frozen=True)
-class Rule:
-    path: str
-    grade: str
-    #: ``path`` is a name, not a pattern: ``report[1].pdf`` is that file alone.
-    exact: bool = False
-
-    @cached_property
-    def pattern(self) -> str:
-        return _key(self.path)
-
-    def matches(self, relative: str) -> bool:
-        return self.matches_key(_key(relative))
-
-    def matches_key(self, key: str) -> bool:
-        """:meth:`matches` for a path already in the form it is compared in."""
-        if key == self.pattern or key.startswith(self.pattern + "/"):
-            return True
-        return not self.exact and fnmatch.fnmatchcase(key, self.pattern)
-
-    def lies_inside(self, folder: str) -> bool:
-        """True when the rule names something inside *folder*."""
-        folder = _key(folder)
-        return folder == "" or self.pattern.startswith(folder + "/")
-
-    def may_reach_into(self, folder: str) -> bool:
-        """True when a wildcard rule could match something named under *folder*."""
-        if self.exact:
-            return False
-        pattern, inside = self.pattern, _key(folder) + "/"
-        fixed = pattern[: min((pattern.index(c) for c in "*?[" if c in pattern), default=0)]
-        if not fixed:  # "*.csv" matches a file by its real name as well; "*/x/*.csv" may not
-            return any(c in pattern for c in "*?[") and "/" in pattern
-        return fixed.startswith(inside) or inside.startswith(fixed)
-
-
-@dataclass(frozen=True)
-class Place:
-    """A project folder (or file) an app declares a grade for, e.g. where it keeps answers."""
-
-    path: str
-    grade: str
-
-    def __post_init__(self):
-        # An app is written before it meets its host, so the three of old are always known.
-        if self.grade not in _THREE.ids:
-            rank(self.grade)
-        parts = PurePosixPath(self.path).parts
-        if not self.path.strip("/") or ".." in parts or any(c in self.path for c in "*?["):
-            raise ValueError(f"place {self.path!r} is not a plain path inside the project")
-
-    @property
-    def counts_as(self) -> str:
-        """The place's grade on this host.
-
-        Where the host has no level of that name, the three of old are known by
-        their step: the host's lowest level that is not below it.
-        """
-        if self.grade in _scale.ids or self.grade not in _THREE.ids:
-            return _of_material(self.grade)
-        step = next(level.level for level in _THREE.levels if level.id == self.grade)
-        return next((level.id for level in _scale.levels if level.level >= step), highest())
-
-    @cached_property
-    def folder(self) -> str:
-        return _key(self.path)
-
-    def holds(self, relative: str) -> bool:
-        """True for the place itself and everything inside it."""
-        return self.holds_key(_key(relative))
-
-    def holds_key(self, key: str) -> bool:
-        """:meth:`holds` for a path already in the form it is compared in."""
-        return key == self.folder or key.startswith(self.folder + "/")
-
-    def named_by(self, rule: Rule) -> bool:
-        """True when *rule* names the place or something inside it."""
-        return self.holds_key(rule.pattern)
-
-
-def parse(text: str) -> tuple[Rule, ...]:
-    """The rules of a grades file's text; :class:`GradesFileError` if invalid."""
-    import yaml
-
-    try:
-        data = yaml.safe_load(text) if text.strip() else {}
-    except yaml.YAMLError as exc:
-        raise GradesFileError(f"not YAML: {exc}") from exc
-    data = data or {}
-    if not isinstance(data, dict) or not isinstance(data.get("grades", []), list):
-        raise GradesFileError("expected 'grades:' with a list of {path, grade}")
-    rules = []
-    for number, raw in enumerate(data.get("grades") or [], start=1):
-        if not isinstance(raw, dict) or not isinstance(raw.get("path"), str):
-            raise GradesFileError(f"rule {number}: needs a 'path' text")
-        path = raw["path"].strip()
-        if not path.strip("/") or ".." in PurePosixPath(path).parts:
-            raise GradesFileError(
-                f"rule {number}: path {path!r} is not inside the project"
-            )
-        grade = raw.get("grade")
-        if grade not in _scale.ids:
-            raise GradesFileError(
-                f"rule {number}: grade {grade!r} is not one of {', '.join(_scale.ids)}"
-            )
-        exact = raw.get("exact", False)
-        if not isinstance(exact, bool):
-            raise GradesFileError(f"rule {number}: 'exact' is true or false")
-        rules.append(Rule(path, grade, exact))
-    return tuple(rules)
+#: Most entries looked at for one answer, over all folders it reaches (more: closed).
+MAX_RECORD_ENTRIES = 20_000
 
 
 #: Where the host's apps keep confidential material (:func:`use_places`).
@@ -480,46 +208,6 @@ def all_public(root: Path | None, *, places=()) -> bool:
     return _reachable_grade(root, "", known, whole_project=True) == lowest()
 
 
-def rules_of(root: Path) -> tuple[Rule, ...] | None:
-    """The project's rules; ``None`` when its grades file is unreadable or invalid.
-
-    Parsed once per version of the file (its path, inode, mtime and size),
-    so a listing of many files reads it once. Two quick writes can share an mtime.
-    """
-    target = Path(root) / GRADES_FILE
-    try:
-        stat = target.stat()
-    except FileNotFoundError:
-        return ()
-    except OSError as exc:
-        logger.warning("grades file %s unreadable, failing closed: %s", target, exc)
-        return None
-    if not target.is_file():
-        return None
-    version = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
-    return _rules_of_version(str(target), version, _scale.ids)
-
-
-@lru_cache(maxsize=256)
-def _rules_of_version(target: str, _version: tuple[int, ...], _ids: tuple[str, ...]):
-    try:
-        return parse(Path(target).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, GradesFileError) as exc:
-        logger.warning("grades file %s refused, failing closed: %s", target, exc)
-        return None
-
-
-def _normal(relative: str) -> str:
-    """``a/b`` for ``/a/b/``, ``./a/b`` or ``a//b``; ``""`` for the project root."""
-    text = str(PurePosixPath(relative.strip().strip("/") or "."))
-    return "" if text == "." else text
-
-
-def _key(relative: str) -> str:
-    """A path as it is compared: one spelling for names composed or decomposed (macOS)."""
-    return unicodedata.normalize("NFC", _normal(relative))
-
-
 def grade_of(root: Path, relative: str, *, folder: bool = False, places=()) -> str:
     """The grade of one project-relative path (a folder: its highest inside)."""
     return grade_under(rules_of(root), relative, folder=folder, places=places)
@@ -556,47 +244,14 @@ def _grade_under(rules, relative: str, folder: bool, places) -> str:
     if folder:
         inside = [rule.grade for rule in rules if rule.lies_inside(relative)]
         inside += [
-            _grade_under(rules, place.path, False, places)
+            place.counts_as
+            if place.patterned
+            else _grade_under(rules, place.path, False, places)
             for place in places
-            if relative == "" or place.folder.startswith(relative + "/")
+            if place.may_hold_below(relative)
         ]
         grade = strictest(grade, *inside)
     return grade
-
-
-def stated_grade(text: str) -> str | None:
-    """The grade a ``source.json``'s text states; ``None`` when it states none.
-
-    Text that cannot be read, or states something that is not a grade, is
-    :func:`highest`.
-    """
-    try:
-        record = json.loads(text)
-    except ValueError:
-        return highest()
-    if not isinstance(record, dict):
-        return highest()
-    stated = record.get(RECORD_FIELD)
-    if stated in (None, ""):
-        return None
-    return stated if stated in _scale.ids else highest()
-
-
-def grade_in_record(path: Path) -> str | None:
-    """The grade the record at *path* states; ``None`` without one."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (FileNotFoundError, NotADirectoryError):
-        return None
-    except (OSError, ValueError) as exc:
-        logger.warning("source record %s unreadable, failing closed: %s", path, exc)
-        return highest()
-    return stated_grade(text)
-
-
-def strictest(*grades: str | None) -> str | None:
-    """The highest of *grades*, ``None`` left out."""
-    return max((_of_material(grade) for grade in grades if grade), key=rank, default=None)
 
 
 def recorded_above(root: Path, folder: str) -> str | None:
@@ -674,7 +329,9 @@ def _leads_to(root: Path, target: Path) -> str | None:
         return None
 
 
-def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool = False) -> str:
+def _reachable_grade(
+    root: Path, relative: str, places, *, whole_project: bool = False
+) -> str:
     """The highest grade of anything a program reaches through a path.
 
     By rules, places, records and links; for a folder, everything inside it.
@@ -687,6 +344,9 @@ def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool =
     grade, looked = lowest(), 0
     waiting: list[tuple[Path, str]] = []
     visited: set[str] = set()
+    member_places = tuple(
+        place for place in places if whole_project and place.members_only is True
+    )
 
     def named(path: str, folder: bool) -> str:
         return strictest(
@@ -699,12 +359,25 @@ def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool =
         real = _leads_to(root, entry)
         if real is None:
             return worst
+        if any(
+            place.matches_audience(path) or place.matches_audience(real)
+            for place in member_places
+        ):
+            return worst
         folder = entry.is_dir()
         found = named(path, folder)
         if _key(real) != _key(path):
             found = strictest(found, named(real, folder))
             if folder:  # its content also has names under the link
-                found = strictest(found, *(rule.grade for rule in rules or () if rule.may_reach_into(path)))
+                if any(
+                    place.may_hold_below(_key(path), ignore_case=True)
+                    for place in member_places
+                ):
+                    return worst
+                found = strictest(
+                    found,
+                    *(rule.grade for rule in rules or () if rule.may_reach_into(path)),
+                )
         if folder and real not in visited:
             visited.add(real)
             waiting.append((entry.resolve(), real))
@@ -726,6 +399,8 @@ def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool =
                     if looked > MAX_RECORD_ENTRIES:
                         return worst
                     path = f"{name}/{entry.name}" if name else entry.name
+                    if any(place.matches_audience(path) for place in member_places):
+                        return worst
                     if entry.name == SOURCE_RECORD:
                         grade = strictest(grade, grade_in_record(Path(entry.path)))
                     if entry.is_symlink():
@@ -735,11 +410,15 @@ def _reachable_grade(root: Path, relative: str, places, *, whole_project: bool =
                             visited.add(path)
                             waiting.append((Path(entry.path), path))
                     else:  # a rule like "*.pdf" names no folder
-                        grade = strictest(grade, _grade_under(rules, path, False, places))
+                        grade = strictest(
+                            grade, _grade_under(rules, path, False, places)
+                        )
                     if grade == worst:
                         break
     except OSError as exc:
-        logger.warning("%s in %s unreadable, failing closed: %s", relative or ".", root, exc)
+        logger.warning(
+            "%s in %s unreadable, failing closed: %s", relative or ".", root, exc
+        )
         return worst
     return grade
 
@@ -760,58 +439,6 @@ def check(
     if may_receive(clearance, grade):
         return None
     return Refusal(_normal(relative), grade, clearance, destination)
-
-
-def with_rule(rules, relative: str, grade: str, *, folder: bool = False):
-    """*rules* with one for exactly *relative* last (any earlier one for it dropped).
-
-    The last matching rule decides, so the new rule grades the path, and for
-    a folder everything inside it. ``None`` *rules* (a broken file) stay
-    ``None``: a broken file is fixed by hand, never overwritten.
-    """
-    if rules is None:
-        return None
-    rank(grade)
-    path = _normal(relative) + ("/" if folder else "")
-    new = Rule(path, grade, exact=any(sign in path for sign in "*?["))
-    # A pattern somebody wrote with the same text means other files: it stays.
-    kept = [r for r in rules if r.pattern != new.pattern or r.exact != new.exact]
-    return (*kept, new)
-
-
-def render(rules) -> str:
-    """The text of a grades file holding *rules* (comments are not kept)."""
-    import yaml
-
-    body = yaml.safe_dump(
-        {
-            "grades": [
-                {"path": rule.path, "grade": rule.grade, **({"exact": True} if rule.exact else {})}
-                for rule in rules
-            ]
-        },
-        sort_keys=False,
-        allow_unicode=True,
-    )
-    return (
-        f"# Material grades: {' < '.join(_scale.ids)}. The last matching\n"
-        f"# rule decides; a path no rule matches is {unmarked()}.\n" + body
-    )
-
-
-def _is_graded(rules, relative: str, folder: bool) -> bool:
-    """Whether a rule decides the path, or a folder's rule would override one inside it."""
-    key = _key(relative)
-    return any(
-        rule.matches_key(key)
-        or folder
-        and (
-            rule.lies_inside(relative)
-            or not rule.exact
-            and any(sign in rule.path for sign in "*?[")
-        )
-        for rule in rules
-    )
 
 
 def set_grade(
@@ -879,4 +506,3 @@ def set_grade(
     if was_graded:
         return None
     return grade_of(root, relative, folder=folder, places=places)
-

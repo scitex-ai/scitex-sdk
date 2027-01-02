@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ...grades import Place
+from ..._project_policy.paths import Place
 from ...made import Made
 from ._base import (
     _CONTRACT_RE,

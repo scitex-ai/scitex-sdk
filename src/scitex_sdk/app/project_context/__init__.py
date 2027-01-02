@@ -470,7 +470,7 @@ def _standalone_provider_class():
     import os
 
     try:
-        from scitex_sdk.ui.project_scope import LocalProjectProvider
+        from scitex_sdk.local import LocalProjectProvider
     except ImportError as exc:
         raise ImportError(
             "StandaloneProjectProvider needs the SDK UI capability: "
@@ -481,7 +481,8 @@ def _standalone_provider_class():
         """Every non-hidden folder under the standalone working directory."""
 
         def __init__(self) -> None:
-            super().__init__(root=os.environ.get("SCITEX_WORKING_DIR") or os.getcwd())
+            fallback_root = os.environ.get("SCITEX_WORKING_DIR") or os.getcwd()
+            super().__init__(fallback_root=fallback_root)
 
     return StandaloneProjectProvider
 
